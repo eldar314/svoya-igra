@@ -389,7 +389,7 @@ const roundDone=r=>rKind(r)==='rb'?(G.rs[r.id]||{}).step==='done':rKind(r)==='st
 const cols=n=>`grid-template-columns:minmax(0,1.6fr) repeat(${n},minmax(0,1fr))`;
 
 /* ---------- сюрпризы ---------- */
-const SUR={rnd:{n:'Случайный',i:'🎲',d:'бомба, сундук или двойник — решается при открытии'},bomb:{n:'Бомба',i:'💣',d:'−500 без вопроса'},chest:{n:'Сундук',i:'🎁',d:'+100…+1000 без вопроса'},dbl:{n:'Двойник',i:'×2',d:'цена вопроса ×2'},steal:{n:'Кража',i:'🦝',d:'забрать цену клетки у лидера'},host:{n:'Вопрос от ведущего',i:'🎤',d:'ведущий задаёт свой вопрос'}};
+const SUR={rnd:{n:'Случайный',i:'🎲',d:'бомба, сундук или двойник — решается при открытии'},bomb:{n:'Бомба',i:'💣',d:'−500 без вопроса'},chest:{n:'Сундук',i:'🎁',d:'+100…+1000 без вопроса'},dbl:{n:'Двойник',i:'×2',d:'цена вопроса ×2'},steal:{n:'Кража',i:'🦝',d:'забрать цену клетки у команды выше'},host:{n:'Вопрос от ведущего',i:'🎤',d:'ведущий задаёт свой вопрос'}};
 const SURCNT=[[2,3],[3,4],[4,5]];
 const rnd=n=>Math.floor(Math.random()*n);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -479,9 +479,9 @@ function drawQ(){
     else if(s.t==='host')body=`<p class="sub">Ведущий задаёт свой вопрос вслух и сам решает, верен ли ответ. Цена ${cur.price}.</p><div class="row2"><button class="big" data-sgo>Начать</button></div><div class="row2"><button data-undo>Отменить</button></div>`;
     else if(s.t==='steal'){
       if(cur.done)body=res()+back;
-      else if(cur.who==null)body=`<p class="sub">Можно забрать ${cur.price} очков у лидера. Вопроса не будет.</p><p class="lbl">Кто открыл клетку?</p>${unitBtns('sw')}<div class="row2"><button data-undo>Отменить</button></div>`;
-      else{const L=leaderOf();
-        body=pp[L].score>who.score?`<p class="lbl">${esc(who.name)} забирает ${cur.price} у лидера — ${esc(pp[L].name)}</p>${unitBtns('st',[L])}<div class="row2"><button data-undo>Отменить</button></div>`
+      else if(cur.who==null)body=`<p class="sub">Можно забрать ${cur.price} очков у того, кто выше в таблице. Вопроса не будет.</p><p class="lbl">Кто открыл клетку?</p>${unitBtns('sw')}<div class="row2"><button data-undo>Отменить</button></div>`;
+      else{const up=pp.map((p,j)=>j).filter(j=>pp[j].score>who.score);
+        body=up.length?`<p class="lbl">${esc(who.name)} забирает ${cur.price} — у кого?</p>${unitBtns('st',up)}<div class="row2"><button data-undo>Отменить</button></div>`
           :`<p class="sub">${esc(who.name)} и так на первом месте — красть не у кого. Клетка играется как обычный вопрос.</p><div class="row2"><button class="big" data-sgo>Играть вопрос</button></div><div class="row2"><button data-undo>Отменить</button></div>`}}
     box.innerHTML=head+`<div class="surb">${S.i}</div><div class="banner">${S.n}</div>`+body;return}
   if(cur.stage==='drum'){const us=drumTeams(),o=cur.one,an=o.anim||[];
