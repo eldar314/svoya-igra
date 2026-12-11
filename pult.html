@@ -62,6 +62,12 @@ button.on{background:var(--gold);color:#1a1300}
 .u .act{grid-column:1/-1;display:flex;gap:6px}
 .u .act button{flex:1;font-size:22px;font-weight:700}
 .neg{color:var(--red)}
+.tcard{display:flex;flex-direction:column;gap:6px}
+.tcard .tb{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tcard .tl{font:400 40px/1 "Russo One",sans-serif;color:var(--gold)}
+.tcard .tl.low{color:var(--red)}
+.tcard .tl.pz{opacity:.6}
+.tcard .grp{margin:0}
 .ln.cd{font-size:48px;text-align:center;line-height:1.1}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 .chips button{flex:1 1 50px;min-height:40px}
@@ -86,6 +92,7 @@ const SUR={rnd:{n:'Случайный',i:'🎲'},bomb:{n:'Бомба',i:'💣'},
 const qs=new URLSearchParams(location.search),key=(qs.get('k')||'').replace(/[^a-z0-9]/gi,'').slice(0,40);
 let cfg=null;try{cfg=JSON.parse(decodeURIComponent(escape(atob(qs.get('c')||''))))}catch(e){}
 const app=$('app');
+let tRecv=0,tKey='';
 let inVals={},qKey='',R=null,v=null,tab='game',online=false,amt='',sSel=null,sRi=0,sInfo=null,sMsg='',chest=500,lastPing=0,clr=0;
 if(!key||!cfg||!cfg.databaseURL)app.innerHTML=`<div class="join"><h1>Пульт ведущего</h1><p>Откройте пульт по секретному QR-коду с табло (кнопка «Пульт»).</p></div>`;
 else start();
@@ -95,7 +102,7 @@ async function start(){
   catch(e){$('ld').textContent='Не удалось загрузить — проверьте интернет и обновите страницу.';return}
   const fapp=firebase.apps.length?firebase.app():firebase.initializeApp(cfg);
   R=firebase.database(fapp).ref('pult/'+key);
-  R.child('view').on('value',s=>{v=norm(s.val());const k=v&&v.q?v.q.head+v.q.stage:(v&&v.main?v.main.lines.join('|'):'');if(k!==qKey){qKey=k;inVals={}}draw()});
+  R.child('view').on('value',s=>{v=norm(s.val());if(v&&v.timer&&v.timer.key!==tKey){tKey=v.timer.key;tRecv=Date.now()}const k=v&&v.q?v.q.head+v.q.stage:(v&&v.main?v.main.lines.join('|'):'');if(k!==qKey){qKey=k;inVals={}}draw()});
   R.child('online').on('value',s=>{online=!!s.val();draw()});
   R.child('msg').on('value',s=>{const m=s.val();if(m&&Date.now()-m.at<10000){sMsg=m.t||'';draw()}});
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
@@ -136,9 +143,15 @@ function draw(){
   app.innerHTML=h;
   const el=fin?app.querySelector(`[data-in="${fin}"]`):fid?app.querySelector('#'+CSS.escape(fid)):null;if(el)el.focus();
 }
+const tLeft=()=>{const t=v&&v.timer;if(!t)return 0;return Math.max(0,t.run?t.left-(Date.now()-tRecv):t.left)};
+function timerHTML(){const t=v.timer;if(!t)return '';const l=Math.ceil(tLeft()/1000);
+  return `<div class="card tcard"><div class="tb"><span class="lbl" style="margin:0">Таймер${t.run?'':' · пауза'}</span><span class="tl${l<=10?' low':''}${t.run?'':' pz'}" id="tleft">${l}</span></div>
+   <div class="grp"><button data-top="start">▶ Сначала</button><button data-top="toggle" class="${t.run?'':'big'}">${t.run?'⏸ Пауза':'▶ Дальше'}</button><button data-top="reset">⟲ Сброс</button></div>
+   <div class="grp"><button data-top="add" data-ts="-10">−10 с</button><button data-top="add" data-ts="10">+10 с</button><button data-top="add" data-ts="30">+30 с</button></div></div>`}
+setInterval(()=>{const el=$('tleft');if(el&&v&&v.timer){const l=Math.ceil(tLeft()/1000);if(el.textContent!==String(l)){el.textContent=l;el.classList.toggle('low',l<=10)}}},250);
 function mediaRow(){return `<div class="mrow"><button data-med="play" aria-label="Пуск">▶</button><button data-med="pause" aria-label="Пауза">⏸</button><button data-med="restart" aria-label="С начала">⟲</button></div>`}
 function gameHTML(){
-  let h='';
+  let h=timerHTML();
   if(v.q){const q=v.q;
     h+=`<div class="card"><div class="head"><span>${esc(q.head)}</span></div>
       ${q.stage==='q'?`<div class="qt">${esc(q.text)||'<span class="ln">(без текста)</span>'}${q.type?`<span class="badge">${esc(q.type)}</span>`:''}</div>`:''}
@@ -185,6 +198,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
   if(d.cell){send({a:'cell',k:d.cell});return}
   if(d.med){send({a:'media',op:d.med});return}
   if(d.surre!=null){send({a:'surre'});return}
+  if(d.top){send({a:'timer',op:d.top,s:+d.ts||0});return}
   if(d.chip){amt=d.chip;draw();return}
   if(d.sd){const x=Math.abs(parseInt(amt,10)||0);if(!x){$('amt')?.focus();return}send({a:'score',u:+d.u,d:x*+d.sd});return}
   if(d.undo!=null){send({a:'undo'});return}
