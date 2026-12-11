@@ -163,6 +163,12 @@ button.sc:hover{border-color:rgba(255,255,255,.4)}
 .vres li b{font-weight:700}
 .task{font-size:clamp(22px,4.4vw,36px);line-height:1.25;font-weight:500;margin:6px 0 14px;text-wrap:balance}
 .kchip{display:inline-block;background:rgba(255,200,61,.18);color:var(--gold);border-radius:10px;padding:4px 12px;font-weight:700}
+.fans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 14px}
+.fcard{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;min-height:110px;padding:12px;border:2px solid var(--line);background:rgba(0,0,0,.3);border-radius:14px}
+.fcard small{color:var(--mut);font-size:14px}
+.fcard span{font-size:clamp(20px,3.4vw,30px);font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.fcard.on{border-color:var(--ok);background:rgba(61,220,132,.22)}
+.fcard.on small{color:var(--ok)}
 .tk{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 .tk .two{grid-template-columns:minmax(0,1fr) auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -734,8 +740,11 @@ function finalHTML(){
     if(sc<=0)return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Счёт ${sc} — ставить нечего, ставка 0.</p>${made}<div class="row2"><button class="big" data-fin="stake">Дальше (${f.idx+1} из ${order.length})</button></div></div>`;
     return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Ставка вслух: от 0 до ${sc}.</p><input class="inp" id="fStake" type="number" inputmode="numeric" autocomplete="off" placeholder="Ставка" style="max-width:320px;text-align:center"><p id="fErr" class="neg" style="margin-top:8px"></p>${made}
       <div class="row2"><button data-fin="allin">Ва-банк: ${sc}</button><button class="big" data-fin="stake">Принять ставку (${f.idx+1} из ${order.length})</button></div></div>`}
-  if(f.step==='q')return `<div class="panel"><p>${esc(F.topic)}</p><div class="q">${esc(F.q)}</div><div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>${G.ftimer?`<div class="tline" style="justify-content:center"><span>${G.ftimer} с на ответ</span><button data-fin="tim">Запустить</button></div><div class="timer"><i id="ftbar"></i></div>`:''}<p>Ответы пишут тайно — на телефоне или на бумаге.</p><p id="vlive">${liveHTML()}</p><div class="row2"><button class="big" data-fin="reveal">Показать правильный ответ</button></div></div>`;
-  if(f.step==='judge')return `<div class="panel"><p>Правильный ответ</p><div class="ans">${esc(F.a)||'—'}</div>${F.m&&F.m.kind==='video'&&F.m.stop>0?`<div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>`:''}${mediaHTML(F.am)}<p>Отметьте, кто ответил верно</p><div style="text-align:left;max-width:640px;margin:0 auto">${order.map(j=>{const r=f.res[j],a=f.ans[j];return `<div class="pl${r===true?' win':r===false?' lose':''}"><b>${esc(pp[j].name)}${a?' — «'+esc(a.t)+'»':''} <small>ставка ${stk(j)}</small></b><button class="y" data-fin="ok" data-j="${j}">✓</button><button class="n" data-fin="bad" data-j="${j}">✕</button></div>`}).join('')}</div><div class="row2"><button class="big" data-fin="apply" ${order.every(j=>f.res[j]!=null)?'':'disabled'}>Открыть ставки</button></div></div>`;
+  if(f.step==='q')return `<div class="panel"><p>${esc(F.topic)}</p><div class="q">${esc(F.q)}</div><div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>${G.ftimer?`<div class="tline" style="justify-content:center"><span>${G.ftimer} с на ответ</span><button data-fin="tim">Запустить</button></div><div class="timer"><i id="ftbar"></i></div>`:''}<p>Ответы пишут тайно — на телефоне или на бумаге.</p><p id="vlive">${liveHTML()}</p><div class="row2"><button class="big" data-fin="reveal">Показать ответы команд</button></div></div>`;
+  if(f.step==='judge')return `<div class="panel"><h2>Ответы ${TM()?'команд':'игроков'}</h2><p>${f.showA?'Отмечено зелёным — засчитано.':'Нажмите на верные и близкие ответы — они засчитаются. Остальные — неверно.'}</p>
+    <div class="fans">${order.map(j=>{const a=f.ans[j];return `<button class="fcard${f.res[j]?' on':''}" data-fin="tog" data-j="${j}"><small>${esc(pp[j].name)} · ставка ${stk(j)}</small>${a?`<span>${esc(a.t)}</span>`:'<small>нет ответа на телефоне</small>'}</button>`}).join('')}</div>
+    ${f.showA?`<p>Правильный ответ</p><div class="ans">${esc(F.a)||'—'}</div>${F.m&&F.m.kind==='video'&&F.m.stop>0?`<div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>`:''}${mediaHTML(F.am)}`:''}
+    <div class="row2">${f.showA?'':'<button data-fin="showa">Показать правильный ответ</button>'}<button class="big" data-fin="apply">Открыть ставки</button></div></div>`;
   const R=[...pp].sort((a,b)=>b.score-a.score);
   return `<div class="panel"><p>Победитель</p><div class="banner" style="margin-top:0">${esc(R[0].name)}</div><p>${R[0].score} очков</p><div style="text-align:left;max-width:480px;margin:0 auto">${Object.keys(f.stakes).map(j=>{const d=f.free[j]?(f.res[j]?1000:0):(f.res[j]?f.stakes[j]:-f.stakes[j]);return `<div class="pl ${d>0?'win':d<0?'lose':''}" style="grid-template-columns:1fr auto"><b>${esc(pp[j]?.name)}</b><span>${sgn(d)}</span></div>`}).join('')}</div><ol style="text-align:left;max-width:480px;margin:14px auto">${R.map(p=>`<li>${esc(p.name)} — ${p.score}</li>`).join('')}</ol><div class="row2"><button class="big" id="bAgain">Новая игра</button></div></div>`;
 }
@@ -752,9 +761,9 @@ function finAct(b){
     else{const v=parseInt($('fStake').value,10);if(!(v>=finMin(sc)&&v<=sc)){$('fErr').textContent=`Ставка от ${finMin(sc)} до ${sc}`;return}f.stakes[j]=v}
     f.idx++;if(f.idx>=order.length){f.step='q';setVote({k:'fin',id:vid('fin'),open:true})}}
   else if(a==='tim'){startTimer(G.ftimer,'ftbar');return}
-  else if(a==='reveal'){clearTimeout(tm);order.forEach(j=>{const x=finAns(j);if(x)f.ans[j]={t:String(x.t).slice(0,140),by:x.by}});f.step='judge';finResume=true;if(G.vote)setVote({...G.vote,open:false})}
-  else if(a==='ok'||a==='bad'){f.res[b.dataset.j]=a==='ok';const row=b.closest('.pl');row.classList.toggle('win',a==='ok');row.classList.toggle('lose',a==='bad');
-    const ap=$('main').querySelector('[data-fin="apply"]');if(ap)ap.disabled=!order.every(j=>f.res[j]!=null);saveG();return}
+  else if(a==='reveal'){clearTimeout(tm);order.forEach(j=>{const x=finAns(j);if(x)f.ans[j]={t:String(x.t).slice(0,140),by:x.by}});f.step='judge';f.res={};f.showA=false;if(G.vote)setVote({...G.vote,open:false})}
+  else if(a==='tog'){const j=b.dataset.j;f.res[j]=!f.res[j];b.classList.toggle('on',f.res[j]);if(f.res[j])ding();saveG();return}
+  else if(a==='showa'){f.showA=true;finResume=true}
   else if(a==='apply'&&!f.applied){const grp=vid('g');for(const j in f.stakes){const d=f.free[j]?(f.res[j]?1000:0):(f.res[j]?f.stakes[j]:-f.stakes[j]);if(d&&U()[j]){U()[j].score+=d;addLog(+j,d,'Финал',grp)}}f.applied=true;f.step='done';setVote(null);showUndo()}
   saveG();render();
 }
