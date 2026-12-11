@@ -32,6 +32,22 @@ button,input{font:inherit;color:inherit}
 .teams{display:grid;gap:10px}
 .teams button.on{outline:3px solid #fff}
 .top small{display:block;color:var(--mut);font-size:13px;font-weight:400}
+#vbox{gap:14px}
+.mid[hidden]{display:none}
+#vbox h2{font:400 28px/1.1 "Russo One",sans-serif;color:var(--gold);margin:0;text-align:center}
+.rb{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(92vw,440px)}
+.rb button{aspect-ratio:1;border:0;border-radius:24px;font:400 26px "Russo One",sans-serif;color:#fff;opacity:.55;transition:transform .08s,opacity .08s}
+.rb button.r{background:radial-gradient(circle at 35% 30%,#ff7a7a,#c80c0c 70%)}
+.rb button.b{background:radial-gradient(circle at 35% 30%,#7ab6ff,#0c4ac8 70%)}
+.rb button.on{opacity:1;outline:5px solid #fff;transform:scale(1.04)}
+.rb button:disabled{opacity:.25}
+.stars{display:flex;gap:6px;justify-content:center}
+.stars button{background:none;border:0;font-size:min(15vw,64px);line-height:1;color:rgba(255,255,255,.25);padding:4px;min-width:44px;min-height:44px}
+.stars button.on{color:var(--gold)}
+.task{background:rgba(0,0,0,.3);border-radius:14px;padding:14px 16px;font-size:20px;font-weight:500;text-align:center;max-width:440px}
+.task small{display:block;color:var(--gold);font-weight:700;font-size:14px;margin-bottom:4px}
+#vbox textarea{width:min(92vw,440px);min-height:110px;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:19px;color:inherit}
+.send{min-height:56px;border:0;border-radius:12px;background:var(--gold);color:#1a1300;font-weight:700;font-size:19px;width:min(92vw,440px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -78,11 +94,15 @@ function pickTeam(R,pid,ts,done){
     try{await done(k)}catch(e){$('er').textContent='Не удалось: '+(e.message||'');app.querySelectorAll('[data-k]').forEach(x=>x.disabled=false)}});
 }
 function play(R,pid,name){
-  app.innerHTML=`<div class="top"><b><i id="me" style="font-style:normal">${esc(name)}</i><small id="tm"></small></b><span id="sc">0</span></div><div class="mid"><button id="btn" aria-label="Кнопка ответа">Ждём вопрос</button><div class="msg" id="msg">Когда ведущий откроет кнопки, она станет красной.</div></div><div style="text-align:center"><button class="small" id="rename">Сменить имя</button><button class="small" id="reteam" hidden>Сменить команду</button></div>`;
+  app.innerHTML=`<div class="top"><b><i id="me" style="font-style:normal">${esc(name)}</i><small id="tm"></small></b><span id="sc">0</span></div><div class="mid" id="bbox"><button id="btn" aria-label="Кнопка ответа">Ждём вопрос</button><div class="msg" id="msg">Когда ведущий откроет кнопки, она станет красной.</div></div><div class="mid" id="vbox" hidden></div><div style="text-align:center"><button class="small" id="rename">Сменить имя</button><button class="small" id="reteam" hidden>Сменить команду</button></div>`;
   let S={},myGen=-1,openAt=0,lockUntil=0,timer=null,kicked=false,TN={},myTeam=null;
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}});
-  R.child('state').on('value',s=>{S=s.val()||{};if(S.open&&S.gen!==myGen){myGen=S.gen;openAt=Date.now()}teamUI();draw()});
+  let VID=null,vRef=null,MV=null,ALL={},draft='';
+  R.child('state').on('value',s=>{S=s.val()||{};if(S.open&&S.gen!==myGen){myGen=S.gen;openAt=Date.now()}
+    const id=S.vote&&S.vote.id||null;if(id!==VID){if(vRef)vRef.off();VID=id;MV=null;ALL={};draft='';vRef=null;
+      if(id){vRef=R.child('votes/'+id);vRef.on('value',x=>{ALL=x.val()||{};MV=ALL[pid]??null;drawVote()})}}
+    teamUI();draw()});
   R.child('tnames').on('value',s=>{TN=s.val()||{};teamUI();draw()});
   function teamUI(){const ts=Array.isArray(S.teams)?S.teams:null,t=$('tm'),rb=$('reteam');if(!t)return;
     t.textContent=ts?(TN[pid]||'без команды — выберите'):'';rb.hidden=!ts}
@@ -93,7 +113,31 @@ function play(R,pid,name){
   db().ref('.info/connected').on('value',s=>{if(s.val()){R.child('players/'+pid+'/off').remove();R.child('players/'+pid).onDisconnect().update({off:true})}});
   function db(){return firebase.database()}
   function waitLeft(){const d=(S.delays&&S.delays[pid])||0;return Math.max(0,openAt+d-Date.now())}
+  function drawVote(){
+    const vb=$('vbox'),bb=$('bbox'),vt=S.vote;if(!vb)return;
+    vb.hidden=!vt||kicked;bb.hidden=!vb.hidden;if(vb.hidden)return;
+    const ae=document.activeElement;if(ae&&ae.id==='ans'&&vt.k==='fin'&&vt.open)return;
+    const vib=()=>{try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}};
+    if(vt.k==='rb'){
+      if(Array.isArray(S.teams)&&myTeam==null){vb.innerHTML=`<h2>Красная или синяя</h2><div class="msg hot">Выберите команду (кнопка внизу), чтобы голосовать.</div>`;return}
+      vb.innerHTML=`<h2>${esc(vt.title||'Красная или синяя')}</h2><div class="rb"><button class="r${MV==='r'?' on':''}" data-v="r" ${vt.open?'':'disabled'}>Красная</button><button class="b${MV==='b'?' on':''}" data-v="b" ${vt.open?'':'disabled'}>Синяя</button></div>
+        <div class="msg${vt.open?' hot':''}">${vt.open?(MV?'Ваш голос: '+(MV==='r'?'красная':'синяя')+'. Можно передумать, пока голосование открыто.':'Голосуйте! Не нажмёте — будете синим.'):MV?'Голосование закрыто. Ваш голос: '+(MV==='r'?'красная':'синяя')+'.':'Сейчас переговоры — голосование скоро откроется.'}</div>`;
+      vb.querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>{if(!S.vote||!S.vote.open)return;vib();MV=x.dataset.v;R.child('votes/'+VID+'/'+pid).set(MV);drawVote()});return}
+    if(vt.k==='stage'){const me=vt.perf&&vt.perf[pid];
+      if(me){vb.innerHTML=`<h2>Выступаете вы!</h2>${vt.task?`<div class="task"><small>${esc(vt.kind)}</small>${esc(vt.task)}</div>`:''}<div class="msg">${vt.open?'Остальные вас оценивают.':vt.done?'Оценки подсчитаны.':'Готовьтесь и выступайте.'}</div>`;return}
+      if(!vt.open){vb.innerHTML=`<h2>Сцена</h2><div class="msg hot">Выступает: ${esc(vt.team)}${vt.kind?' · '+esc(vt.kind):''}</div><div class="msg">${vt.done?'Оценки подсчитаны.':'После выступления здесь появятся звёзды.'}</div>`;return}
+      vb.innerHTML=`<h2>Оцените: ${esc(vt.team)}</h2><div class="stars">${[1,2,3,4,5].map(n=>`<button data-s="${n}" class="${MV>=n?'on':''}" aria-label="${n}">★</button>`).join('')}</div><div class="msg${MV?'':' hot'}">${MV?'Ваша оценка: '+MV+'. Можно изменить.':'Нажмите на звезду: 1 — слабо, 5 — отлично.'}</div>`;
+      vb.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{vib();MV=+x.dataset.s;R.child('votes/'+VID+'/'+pid).set(MV);drawVote()});return}
+    if(vt.k==='fin'){const ts=Array.isArray(S.teams),mine=ts?Object.entries(ALL).filter(([p,a])=>a&&a.t&&(p===pid||TN[p]&&TN[p]===TN[pid])).sort((a,b)=>(b[1].at||0)-(a[1].at||0))[0]:MV&&MV.t?[pid,MV]:null;
+      const last=mine?`<div class="task"><small>${ts?'Ответ команды':'Ваш ответ'}${ts&&mine[1].by?' · '+esc(mine[1].by):''}</small>${esc(mine[1].t)}</div>`:'';
+      if(!vt.open){vb.innerHTML=`<h2>Финал</h2>${last}<div class="msg">Ответы приняты.</div>`;return}
+      vb.innerHTML=`<h2>Финал: ваш ответ</h2>${last}<textarea id="ans" maxlength="140" placeholder="${ts?'Ответ команды — увидит только ведущий':'Ваш ответ — увидит только ведущий'}">${esc(draft)}</textarea><button class="send" id="snd">${mine?'Изменить ответ':'Отправить ответ'}</button><div class="msg">${ts?'Отвечает вся команда: засчитывается последний отправленный ответ.':''}</div>`;
+      $('ans').oninput=e=>{draft=e.target.value};
+      $('snd').onclick=()=>{const t=($('ans').value||'').trim().slice(0,140);if(!t)return;vib();draft='';R.child('votes/'+VID+'/'+pid).set({t,by:name,at:firebase.database.ServerValue.TIMESTAMP});$('ans').blur();setTimeout(drawVote,50)};return}
+    vb.hidden=true;bb.hidden=false;
+  }
   function draw(){
+    drawVote();
     clearTimeout(timer);const b=$('btn'),m=$('msg');if(!b)return;
     b.className='';m.className='msg';
     if(kicked){b.textContent='—';m.textContent='Ведущий убрал вас из игры. Войдите заново, если это ошибка.';return}
@@ -101,8 +145,10 @@ function play(R,pid,name){
     if(now<lockUntil){b.className='lock';b.textContent='Рано!';m.textContent='Фальстарт — подождите секунду.';timer=setTimeout(draw,lockUntil-now+20);return}
     if(w&&w.pid===pid){b.className='win';b.textContent='Вы первый!';m.className='msg hot';m.textContent='Отвечайте!';return}
     if(w){b.textContent='Отвечает';m.textContent=(w.name||'Другой игрок')+(TN[w.pid]?' ('+TN[w.pid]+')':'')+' нажал первым';return}
+    const only=S.only;
+    if(only&&!only[pid]){const mate=Object.entries(only).find(([p])=>TN[p]&&TN[p]===TN[pid]);b.textContent='Отвечает другой';m.textContent=mate?'За вашу команду отвечает '+mate[1]+'. Подсказывать нельзя!':'Сейчас отвечают другие игроки.';return}
     if(out){b.textContent='Вы уже отвечали';m.textContent=Array.isArray(S.teams)?'Ваша команда уже отвечала на этот вопрос.':'На этот вопрос ответить можно только один раз.';return}
-    if(!S.open){b.textContent='Ждём вопрос';m.textContent='Когда ведущий откроет кнопки, она станет красной.';return}
+    if(!S.open){b.textContent='Ждём вопрос';if(only&&only[pid]){m.className='msg hot';m.textContent='Вы отвечаете за команду! Ждите, когда откроются кнопки.'}else m.textContent='Когда ведущий откроет кнопки, она станет красной.';return}
     const left=waitLeft();
     if(left>0){b.textContent='Ещё чуть-чуть';m.textContent='У вас фора для других — кнопка загорится через '+Math.ceil(left/1000)+' с.';timer=setTimeout(draw,Math.min(left,250)+10);return}
     b.className='go';b.textContent='ЖМИ!';m.className='msg hot';m.textContent='Кнопки открыты';
@@ -110,11 +156,11 @@ function play(R,pid,name){
   function press(e){
     e.preventDefault();if(kicked)return;
     const now=Date.now(),out=S.out&&S.out[pid];
-    if(S.winner||out||now<lockUntil)return;
+    if(S.winner||out||now<lockUntil||(S.only&&!S.only[pid]))return;
     if(!S.open||waitLeft()>0){lockUntil=now+1000;try{navigator.vibrate&&navigator.vibrate(80)}catch(err){}draw();return}
     const gen=S.gen;
     R.child('state').transaction(cur=>{
-      if(!cur||!cur.open||cur.winner||cur.gen!==gen||(cur.out&&cur.out[pid]))return;
+      if(!cur||!cur.open||cur.winner||cur.gen!==gen||(cur.out&&cur.out[pid])||(cur.only&&!cur.only[pid]))return;
       cur.winner={pid,name,at:Date.now()};return cur;
     }).then(r=>{if(r.committed){try{navigator.vibrate&&navigator.vibrate([60,40,120])}catch(err){}}}).catch(()=>{});
   }
