@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>Своя игра — пульт</title>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a1240;--cell:#1636a8;--cell2:#0f2780;--gold:#ffc83d;--ink:#f3f5ff;--mut:#9fb0ea;--red:#ff5d5d;--ok:#3ddc84;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#1b2e8f 0%,var(--bg) 60%) fixed;background-color:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;min-height:100vh;padding-bottom:70px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:46px;padding:0 12px;background:rgba(255,255,255,.12);font-weight:500;touch-action:manipulation}
+button:disabled{opacity:.35}
+button.on{background:var(--gold);color:#1a1300}
+.wrap{padding:10px 12px;max-width:640px;margin:0 auto}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.top .rn{flex:1;text-align:center;font:400 18px "Russo One",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top button{min-width:46px}
+.st{font-size:12px;color:var(--mut);text-align:center;margin:-4px 0 8px}
+.st.bad{color:var(--red);font-weight:700}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;background:#060c33;border-top:1px solid var(--line);z-index:5}
+.tabs button{flex:1}
+.card{background:linear-gradient(180deg,#1a3cb8,#0d2178);border:1px solid #3c5ad0;border-radius:16px;padding:12px;margin-bottom:10px}
+.head{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:14px;font-weight:500}
+.qt{font-size:19px;font-weight:500;margin:8px 0}
+.ans{background:rgba(0,0,0,.35);border-radius:10px;padding:10px 12px;color:var(--gold);font-weight:700;font-size:19px;margin:6px 0}
+.ans small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.badge{display:inline-block;background:rgba(255,200,61,.18);color:var(--gold);border-radius:8px;padding:2px 8px;font-size:13px;margin-left:4px}
+.ln{color:var(--mut);margin:4px 0;font-size:15px}
+.ln.big{font:400 22px "Russo One",sans-serif;color:var(--gold)}
+.grp{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center}
+.grp>button{flex:1 1 120px}
+.grp.pl{flex-wrap:nowrap}
+.grp.pl b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp.pl button{flex:0 0 58px}
+.grp.first{background:rgba(255,200,61,.22);outline:2px solid var(--gold);border-radius:10px;padding:2px 4px}
+.grp.win b{color:var(--ok)}.grp.lose b{color:var(--red)}
+.y{background:var(--ok)!important;color:#03210f;font-weight:700;font-size:22px}
+.n{background:var(--red)!important;color:#2a0000;font-weight:700;font-size:22px}
+.big{background:var(--gold);color:#1a1300;font-weight:700}
+.del{background:rgba(255,93,93,.25)}
+.inp{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:18px}
+.lbl{font-size:13px;color:var(--mut);margin:6px 0 2px}
+.mrow{display:flex;gap:6px;margin:6px 0}
+.mrow button{flex:1;font-size:20px}
+.board{display:grid;gap:4px;background:#050a2a;border-radius:12px;padding:5px}
+.row{display:grid;gap:4px}
+.t,.c{border-radius:7px;min-height:52px;display:flex;align-items:center;justify-content:center;text-align:center;position:relative}
+.t{background:var(--cell2);font-weight:700;font-size:12px;line-height:1.1;padding:3px 4px;justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+.c{background:linear-gradient(180deg,var(--cell),var(--cell2));color:var(--gold);font:400 15px "Russo One",sans-serif;padding:2px;min-height:52px;flex-direction:column}
+.c:disabled{background:#0b1650;color:rgba(255,200,61,.25);opacity:1}
+.c i{font-style:normal;font-size:13px;line-height:1}
+.c.s{background:linear-gradient(180deg,#7a2bd0,#4b1590);color:#fff}
+.c.sel{outline:3px solid var(--gold)}
+.c small{font:400 9px/1.15 Rubik,sans-serif;color:var(--ink);opacity:.85;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.bar{background:rgba(61,220,132,.14);border:1px solid rgba(61,220,132,.5);border-radius:12px;padding:8px 10px;margin-bottom:8px}
+.u{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px}
+.u b{font-weight:500}.u small{display:block;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u .sc{font:400 22px "Russo One",sans-serif}
+.u .act{grid-column:1/-1;display:flex;gap:6px}
+.u .act button{flex:1;font-size:22px;font-weight:700}
+.neg{color:var(--red)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.chips button{flex:1 1 50px;min-height:40px}
+.pal{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.pal button{flex:1 1 100px;background:rgba(122,43,208,.55);font-size:14px}
+.pal button.on{background:var(--gold);color:#1a1300}
+.info{background:rgba(0,0,0,.3);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:14px}
+.msg{color:var(--red);font-weight:500;margin:6px 0;font-size:14px}
+.join{display:flex;flex-direction:column;gap:12px;justify-content:center;min-height:80vh;text-align:center;padding:20px}
+h1{font:400 30px "Russo One",sans-serif;color:var(--gold);margin:0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="join"><h1>Пульт ведущего</h1><p id="ld">Подключаюсь…</p></div></div>
+<div class="tabs" id="tabs" hidden><button data-tab="game" class="on">Игра</button><button data-tab="score">Очки</button><button data-tab="sur">Сюрпризы</button></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const V='10.12.2';
+const SUR={bomb:{n:'Бомба',i:'💣'},chest:{n:'Сундук',i:'🎁'},dbl:{n:'Двойник',i:'×2'},steal:{n:'Кража',i:'🦝'},host:{n:'Вопрос от ведущего',i:'🎤'}};
+const qs=new URLSearchParams(location.search),key=(qs.get('k')||'').replace(/[^a-z0-9]/gi,'').slice(0,40);
+let cfg=null;try{cfg=JSON.parse(decodeURIComponent(escape(atob(qs.get('c')||''))))}catch(e){}
+const app=$('app');
+let inVals={},qKey='',R=null,v=null,tab='game',online=false,amt='',sSel=null,sRi=0,sInfo=null,sMsg='',chest=500,lastPing=0,clr=0;
+if(!key||!cfg||!cfg.databaseURL)app.innerHTML=`<div class="join"><h1>Пульт ведущего</h1><p>Откройте пульт по секретному QR-коду с табло (кнопка «Пульт»).</p></div>`;
+else start();
+function load(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function start(){
+  try{await load(`https://www.gstatic.com/firebasejs/${V}/firebase-app-compat.js`);await load(`https://www.gstatic.com/firebasejs/${V}/firebase-database-compat.js`)}
+  catch(e){$('ld').textContent='Не удалось загрузить — проверьте интернет и обновите страницу.';return}
+  const fapp=firebase.apps.length?firebase.app():firebase.initializeApp(cfg);
+  R=firebase.database(fapp).ref('pult/'+key);
+  R.child('view').on('value',s=>{v=norm(s.val());const k=v&&v.q?v.q.head+v.q.stage:(v&&v.main?v.main.lines.join('|'):'');if(k!==qKey){qKey=k;inVals={}}draw()});
+  R.child('online').on('value',s=>{online=!!s.val();draw()});
+  R.child('msg').on('value',s=>{const m=s.val();if(m&&Date.now()-m.at<10000){sMsg=m.t||'';draw()}});
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}});
+  $('tabs').hidden=false;
+}
+/* Firebase выбрасывает пустые объекты и массивы — возвращаем их */
+function norm(v){if(!v)return v;const A=x=>Array.isArray(x)?x:x&&typeof x==='object'?Object.keys(x).reduce((a,k)=>(a[+k]=x[k],a),[]):[];
+  const G=gs=>A(gs).map(g=>({...g,items:A(g.items).map(it=>({...it,d:it.d||{}}))}));
+  v.units=A(v.units);v.bars=G(v.bars);v.barTxt=A(v.barTxt);
+  if(v.board){v.board.sur=v.board.sur||{};v.board.topics=A(v.board.topics);v.board.prices=A(v.board.prices);v.board.used=A(v.board.used).map(A)}
+  if(v.q){v.q.ctrls=G(v.q.ctrls);v.q.lines=A(v.q.lines)}
+  if(v.main){v.main.ctrls=G(v.main.ctrls);v.main.lines=A(v.main.lines)}
+  v.surmap=A(v.surmap).map(m=>({...m,cells:m.cells||{},topics:A(m.topics),prices:A(m.prices),used:A(m.used).map(A),qs:A(m.qs).map(A)}));
+  return v}
+function send(c){if(!R)return;try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}R.child('cmd').push({...c,at:Date.now()})}
+const scoreCls=s=>s<0?'neg':'';
+function ctrlsHTML(groups,root){
+  return groups.map((g,gi)=>{
+    const pl=/\bpl\b/.test(g.cls||''),cls='grp'+(pl?' pl':'')+(/\bfirst\b/.test(g.cls)?' first':'')+(/\bwin\b/.test(g.cls)?' win':'')+(/\blose\b/.test(g.cls)?' lose':'');
+    return `<div class="${cls}">${pl?`<b>${esc(g.lbl)}</b>`:''}${g.items.map((it,ii)=>it.in?`<div style="flex:1 1 100%"><div class="lbl">${esc(it.lbl||it.ph||'')}</div><input class="inp" data-in="${esc(it.id)}" type="${it.t==='password'?'password':'number'}" inputmode="numeric" value="${esc(inVals[it.id]??it.v)}" placeholder="${esc(it.ph)}"></div>`
+      :`<button class="${/\by\b/.test(it.c)?'y':/\bn\b/.test(it.c)?'n':/\bbig\b/.test(it.c)?'big':/\bdel\b/.test(it.c)?'del':''}${/\bon\b/.test(it.c)?' on':''}" data-root="${root}" data-g="${gi}" data-i="${ii}" ${it.dis?'disabled':''}>${it.d.tstart||it.d.fin==='tim'?'⏱ Запустить таймер':esc(it.l)}</button>`).join('')}</div>`}).join('');
+}
+function boardHTML(b,clickable){
+  const n=b.prices.length;
+  return `<div class="board">${b.topics.map((t,ti)=>`<div class="row" style="grid-template-columns:minmax(0,1.3fr) repeat(${n},minmax(0,1fr))"><div class="t">${esc(t)}</div>${b.prices.map((p,i)=>{const k=ti+'-'+i,s=b.sur[k];
+    return `<button class="c" data-cell="${k}" ${b.used[ti][i]||!clickable?'disabled':''}>${p}${s&&!b.used[ti][i]?`<i>${s}</i>`:''}</button>`}).join('')}</div>`).join('')}</div>`;
+}
+function draw(){
+  if(!R)return;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  if(!v){app.innerHTML=`<div class="join"><h1>Пульт ведущего</h1><p>Ждём табло… Откройте игру на ноутбуке и подключите телефоны.</p></div>`;return}
+  const qOpen=!!v.q;
+  let h=`<div class="top"><button data-nav="-1" ${!v.canPrev||qOpen?'disabled':''} aria-label="Назад">‹</button><div class="rn">${esc(v.rn)}</div><button data-nav="1" ${!v.canNext||qOpen?'disabled':''} aria-label="Вперёд">›</button></div>
+    <div class="st${online?'':' bad'}">${online?'Табло на связи':'Табло не на связи — проверьте ноутбук'}</div>`;
+  if(tab==='game')h+=gameHTML();else if(tab==='score')h+=scoreHTML();else h+=surHTML();
+  const ae=document.activeElement,fin=ae&&ae.dataset&&ae.dataset.in,fid=ae&&ae.id;
+  app.innerHTML=h;
+  const el=fin?app.querySelector(`[data-in="${fin}"]`):fid?app.querySelector('#'+CSS.escape(fid)):null;if(el)el.focus();
+}
+function mediaRow(){return `<div class="mrow"><button data-med="play" aria-label="Пуск">▶</button><button data-med="pause" aria-label="Пауза">⏸</button><button data-med="restart" aria-label="С начала">⟲</button></div>`}
+function gameHTML(){
+  let h='';
+  if(v.q){const q=v.q;
+    h+=`<div class="card"><div class="head"><span>${esc(q.head)}</span></div>
+      ${q.stage==='q'?`<div class="qt">${esc(q.text)||'<span class="ln">(без текста)</span>'}${q.type?`<span class="badge">${esc(q.type)}</span>`:''}</div>`:''}
+      ${q.ans||q.stage==='q'?`<div class="ans"><small>Ответ (видите только вы)</small>${esc(q.ans)||'—'}</div>`:''}
+      ${q.media?mediaRow():''}
+      ${q.lines.map(l=>`<div class="ln${/^(Кот в мешке|Аукцион|Бомба|Сундук|Двойник|Кража|Вопрос от ведущего|🎤)/.test(l)||/^Первым нажал/.test(l)?' big':''}">${esc(l)}</div>`).join('')}
+      ${ctrlsHTML(q.ctrls,'qbox')}</div>`;
+    return h}
+  if(v.main)h+=`<div class="card">${v.main.lines.map(l=>`<div class="ln">${esc(l)}</div>`).join('')}${v.main.media?mediaRow():''}${ctrlsHTML(v.main.ctrls,'main')}</div>`;
+  if(v.barTxt&&v.barTxt.length)h+=`<div class="bar">${v.barTxt.map(esc).join('<br>')}${ctrlsHTML(v.bars,'bars')}</div>`;
+  if(v.board)h+=`<p class="lbl">Нажмите на клетку — вопрос откроется на табло</p>`+boardHTML(v.board,true);
+  return h;
+}
+function scoreHTML(){
+  return `<div class="lbl">Сколько очков</div><input class="inp" id="amt" type="number" inputmode="numeric" placeholder="число" value="${esc(amt)}">
+   <div class="chips">${[100,200,300,500,1000].map(x=>`<button data-chip="${x}">${x}</button>`).join('')}</div>
+   ${v.units.map((p,u)=>`<div class="u"><div><b>${esc(p.n)}</b>${p.m?`<small>${esc(p.m)}</small>`:''}</div><span class="sc ${scoreCls(p.s)}">${p.s}</span>
+     <div class="act"><button class="n" data-sd="-1" data-u="${u}">−</button><button class="y" data-sd="1" data-u="${u}">+</button></div>
+     ${p.mnp?`<div class="act"><button data-mnp="${u}" style="background:var(--ok);color:#03210f;font-size:15px">«Минус на плюс»: ${p.s} → +${-p.s}</button></div>`:''}</div>`).join('')}
+   <div class="grp"><button data-undo ${v.lastLog?'':'disabled'}>Отменить: ${esc(v.lastLog||'нечего')}</button></div>`;
+}
+function surHTML(){
+  if(!v.surOn)return `<p class="ln">Сюрпризы выключены (окно «Игроки» на табло).</p>`;
+  const M=v.surmap||[];if(!M.length)return `<p class="ln">Нет раундов.</p>`;if(sRi>=M.length)sRi=0;
+  const m=M[sRi],n=m.prices.length;let info='';
+  if(sInfo){const [ti,i]=sInfo.split('-').map(Number),s=m.cells[sInfo];info=`<div class="info"><b>${esc(m.topics[ti])} · ${m.prices[i]}</b>${s?' · '+SUR[s.t].i+' '+SUR[s.t].n+(s.t==='chest'?' +'+s.v:''):''}<br>${esc(m.qs[ti][i])||'—'}</div>`}
+  return `<div class="grp">${M.map((x,k)=>`<button data-sr="${k}" class="${k===sRi?'on':''}">${esc(x.n)}</button>`).join('')}</div>
+   <div class="pal">${Object.entries(SUR).map(([t,s])=>`<button data-pt="${t}" class="${sSel&&sSel.from==='pal'&&sSel.t===t?'on':''}">${s.i} ${s.n}</button>`).join('')}</div>
+   <div class="grp"><span class="lbl" style="margin:0">🎁 сумма сундука</span><input class="inp" id="chest" type="number" step="100" inputmode="numeric" value="${chest}" style="width:100px;flex:0 0 100px"><button class="del" data-trash ${sSel&&sSel.from==='cell'?'':'disabled'}>🗑 Убрать выбранный</button></div>
+   <p class="lbl">${sSel?'Теперь нажмите на клетку, куда поставить':'Нажмите на сюрприз (в панели или на табло), потом на клетку. Нажмите на клетку, чтобы увидеть вопрос.'}</p>
+   ${sMsg?`<div class="msg">${esc(sMsg)}</div>`:''}
+   <div class="board">${m.topics.map((t,ti)=>`<div class="row" style="grid-template-columns:minmax(0,1.3fr) repeat(${n},minmax(0,1fr))"><div class="t">${esc(t)}</div>${m.prices.map((p,i)=>{const k=ti+'-'+i,s=m.cells[k];
+     return `<button class="c${s?' s':''}${sSel&&sSel.from==='cell'&&sSel.k===k||!sSel&&sInfo===k?' sel':''}" data-sc="${k}" ${m.used[ti][i]?'style="opacity:.35"':''}>${p}${s?`<i>${SUR[s.t].i}${s.t==='chest'?' '+s.v:''}</i>`:`<small>${esc(m.qs[ti][i])}</small>`}</button>`}).join('')}</div>`).join('')}</div>
+   ${info}
+   <div class="grp" style="margin-top:10px"><button data-sgen>Разложить случайно</button><button class="del" data-sclr>${clr?'Точно убрать все?':'Очистить раунд'}</button></div>`;
+}
+document.addEventListener('input',e=>{if(e.target.dataset.in)inVals[e.target.dataset.in]=e.target.value;if(e.target.id==='amt')amt=e.target.value;if(e.target.id==='chest')chest=parseInt(e.target.value,10)||500});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+  if(d.tab){tab=d.tab;draw();window.scrollTo(0,0);return}
+  if(!v)return;
+  if(d.nav){send({a:'nav',dir:+d.nav});return}
+  if(d.root){const src=d.root==='qbox'?v.q.ctrls:d.root==='main'?v.main.ctrls:v.bars;const it=src[+d.g]?.items[+d.i];if(!it)return;
+    const inputs={};app.querySelectorAll('[data-in]').forEach(x=>inputs[x.dataset.in]=x.value);send({a:'click',root:d.root,d:it.d,inputs});return}
+  if(d.cell){send({a:'cell',k:d.cell});return}
+  if(d.med){send({a:'media',op:d.med});return}
+  if(d.chip){amt=d.chip;draw();return}
+  if(d.sd){const x=Math.abs(parseInt(amt,10)||0);if(!x){$('amt')?.focus();return}send({a:'score',u:+d.u,d:x*+d.sd});return}
+  if(d.undo!=null){send({a:'undo'});return}
+  if(d.mnp){send({a:'mnp',u:+d.mnp});return}
+  if(d.sr){sRi=+d.sr;sSel=null;sInfo=null;sMsg='';draw();return}
+  if(d.pt){sSel=sSel&&sSel.from==='pal'&&sSel.t===d.pt?null:{from:'pal',t:d.pt};sMsg='';draw();return}
+  if(d.trash!=null){if(sSel&&sSel.from==='cell')send({a:'sur',ri:sRi,src:sSel,k:'trash'});sSel=null;sInfo=null;draw();return}
+  if(d.sc){const k=d.sc,m=v.surmap[sRi];sMsg='';
+    if(sSel&&!(sSel.from==='cell'&&sSel.k===k)){send({a:'sur',ri:sRi,src:sSel,k,chest});sSel=null;sInfo=k;draw();return}
+    if(sSel){sSel=null;draw();return}
+    sInfo=k;if(m.cells[k])sSel={from:'cell',k};draw();return}
+  if(d.sgen!=null){send({a:'surgen',ri:sRi});sSel=null;return}
+  if(d.sclr!=null){if(!clr){clr=1;draw();setTimeout(()=>{clr=0;draw()},3000);return}clr=0;send({a:'surclr',ri:sRi});sSel=null;draw();return}
+});
+}
+</script>
+</body>
+</html>

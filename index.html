@@ -162,6 +162,7 @@ button.sc:hover{border-color:rgba(255,255,255,.4)}
     <button id="bEdit">Редактор</button>
     <button id="bPlayers">Игроки</button>
     <button id="bSur">Сюрпризы</button>
+    <button id="bPult">Пульт</button>
     <button id="bReset">Новая игра</button>
   </div>
 </header>
@@ -180,6 +181,7 @@ button.sc:hover{border-color:rgba(255,255,255,.4)}
 <div class="ov" id="hov" role="dialog" aria-modal="true"><div class="card ed" id="hbox"></div></div>
 <div class="ov" id="kov" role="dialog" aria-modal="true"><div class="card ed" id="kbox" style="width:min(480px,100%)"></div></div>
 <div class="ov" id="sov" role="dialog" aria-modal="true"><div class="card ed" id="sbox"></div></div>
+<div class="ov" id="uov" role="dialog" aria-modal="true"><div class="card ed" id="ubox" style="width:min(520px,100%)"></div></div>
 <div id="toast"></div>
 <input type="file" id="file" accept="image/*,audio/*,video/*" hidden>
 <input type="file" id="zfile" accept=".zip,application/zip" hidden>
@@ -277,7 +279,7 @@ async function fbConnect(){
     FB.ref.child('players').on('value',s=>syncPlayers(s.val()||{}));
     FB.ref.child('state/winner').on('value',s=>{const w=s.val();if(JSON.stringify(w)===JSON.stringify(B.winner))return;B.winner=w;onWinner()});
     FB.db.ref('.info/connected').on('value',s=>{FB.on=!!s.val();FB.err='';render();if($('hov').classList.contains('on'))drawPhones()});
-    lastScores='';pushState();pushScores();
+    lastScores='';pushState();pushScores();pultInit();
   }catch(e){FB.err=e.message||'Ошибка подключения';render()}
 }
 function syncPlayers(obj){
@@ -597,7 +599,7 @@ function drawSur(){
 }
 let sChest=500;
 function surDrop(src,k){
-  const rs=surRounds(),r=rs[sRi],cells=getSur(r,sRi),msg=t=>{sSel=null;drawSur();$('sMsg').textContent=t;$('sMsg').classList.add('neg')};
+  const rs=surRounds(),r=rs[sRi],cells=getSur(r,sRi),msg=t=>{sSel=null;drawSur();const m=$('sMsg');if(m){m.textContent=t;m.classList.add('neg')}return t};
   if(k==='trash'){if(src.from==='cell')delete cells[src.k];sSel=null;sInfo=null;saveG();drawSur();return}
   const [ti,i]=k.split('-').map(Number);
   const s=src.from==='pal'?{t:src.t,v:src.t==='chest'?Math.max(100,Math.min(1000,Math.round((sChest||500)/100)*100)):0}:cells[src.k];if(!s)return;
@@ -646,6 +648,80 @@ $('sbox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(d.sre!=null){if(sConf!==1){sConf=1;b.textContent='Точно? Расстановка сменится';setTimeout(()=>sConf=0,3000);return}sConf=0;G.sur[r.id]=genSur(r,sRi);sSel=null;sInfo=null;saveG();drawSur()}
   else if(d.sclr!=null){if(sConf!==2){sConf=2;b.textContent='Точно убрать все?';setTimeout(()=>sConf=0,3000);return}sConf=0;G.sur[r.id]={cells:{}};sSel=null;sInfo=null;saveG();drawSur()}
 });
+
+/* ---------- пульт ведущего (pult.html) ---------- */
+const PU={ref:null,last:'',t:0};
+const sortObj=o=>Object.keys(o).sort().reduce((a,k)=>(a[k]=o[k]===''?'_':String(o[k]),a),{});
+function pultInit(){
+  if(!FB.db)return;if(!G.pultKey){G.pultKey=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>(b%36).toString(36)).join('');saveG()}
+  if(PU.cref)PU.cref.off();PU.cref=null;PU.ref=FB.db.ref('pult/'+G.pultKey);PU.last='';
+  PU.ref.child('online').set(true).catch(()=>{});try{PU.ref.child('online').onDisconnect().remove()}catch(e){}
+  const cref=PU.cref=PU.ref.child('cmd');cref.remove().catch(()=>{}).then(()=>{if(PU.cref!==cref)return;
+    cref.on('child_added',s=>{const c=s.val();s.ref.remove().catch(()=>{});if(c)try{pultExec(c)}catch(e){console.error(e)}})});
+  pultPush();
+}
+function pultLink(){const c=G.fbcfg,mini={apiKey:c.apiKey,authDomain:c.authDomain,databaseURL:c.databaseURL,projectId:c.projectId,appId:c.appId};
+  const u=new URL('pult.html',location.href);u.searchParams.set('k',G.pultKey);u.searchParams.set('c',btoa(unescape(encodeURIComponent(JSON.stringify(mini)))));return u.href}
+function serCtrls(root){
+  if(!root)return [];const groups=[];let last=null;
+  root.querySelectorAll('button,input').forEach(el=>{
+    if(el.closest('.media')||el.type==='file')return;
+    const pl=el.closest('.pl'),g=pl||el.parentElement;
+    if(!last||last.el!==g){last={el:g,lbl:pl?(pl.querySelector('b')?.innerText||'').trim():'',items:[],cls:pl?pl.className:''};groups.push(last)}
+    if(el.tagName==='INPUT')last.items.push({in:1,id:el.id,t:el.type,v:el.value,ph:el.placeholder||'',lbl:el.id&&root.querySelector(`label[for="${el.id}"]`)?.innerText||''});
+    else last.items.push({l:(el.innerText||el.getAttribute('aria-label')||'').trim(),d:sortObj({...el.dataset}),dis:el.disabled,c:el.className});
+  });
+  return groups.map(({lbl,items,cls})=>({lbl,items,cls}));
+}
+const lines=(root,sel)=>root?[...root.querySelectorAll(sel)].map(x=>x.innerText.trim()).filter(Boolean):[];
+function pultView(){
+  const rs=rounds(),r=curR(),qOn=$('qov').classList.contains('on')&&cur;
+  const v={at:Date.now(),phase:G.phase,rn:G.phase==='final'?'Финал':(r?r.name:'—'),canPrev:!(G.phase==='board'&&G.ri<=0),canNext:G.phase!=='final',tm:TM(),
+    units:U().map((p,u)=>({n:p.name,s:p.score,mnp:mnpOk(u),m:TM()?members(u).join(', '):''})),
+    bars:serCtrls($('bars')),barTxt:lines($('bars'),'.bar span'),surOn:!!G.surOn,
+    lastLog:(()=>{for(let k=G.log.length-1;k>=0;k--)if(!G.log[k].undone){const e=G.log[k];return e.n+' '+(e.d>0?'+':'−')+Math.abs(e.d)}return ''})()};
+  if(G.phase==='board'&&r){const pr=prices(r);v.board={topics:r.topics.map(t=>t.name),prices:pr,used:r.topics.map((t,ti)=>pr.map((x,i)=>!!G.used[r.id+'-'+ti+'-'+i])),
+    sur:G.surOn&&G.sur[r.id]?Object.fromEntries(Object.entries(G.sur[r.id].cells).map(([k,s])=>[k,SUR[s.t].i])):{},done:roundDone(r)}}
+  if(qOn){const box=$('qbox'),md=box.querySelector('#qmedia audio,#qmedia video,#qans audio,#qans video');
+    v.q={stage:cur.stage,head:lines(box,'.meta span').join(' · '),text:cur.hostQ?'Вопрос от ведущего — задайте свой вопрос вслух':cur.q.q||'',ans:cur.hostQ?'':cur.q.a||'',type:cur.q.type!=='normal'?TYPES[cur.q.type]:'',
+      hasM:!!cur.q.m,media:md?md.tagName.toLowerCase():'',lines:lines(box,'.banner,.sub,.buzz,#qdyn>.lbl'),ctrls:serCtrls(box)}}
+  else if(G.phase==='final'||!r||roundDone(r)){const m=$('main');v.main={lines:lines(m,'.panel h2,.panel>p,.panel .banner,.panel .q,.panel .ans,.panel li,#fErr'),ctrls:serCtrls(m),media:!!m.querySelector('audio,video')}}
+  if(G.surOn)v.surmap=rs.slice(0,3).map((x,idx)=>{const c=getSur(x,idx),pr=prices(x);return{n:x.name,topics:x.topics.map(t=>t.name),prices:pr,
+    cells:Object.fromEntries(Object.entries(c).map(([k,s])=>[k,{t:s.t,v:s.v}])),used:x.topics.map((t,ti)=>pr.map((y,i)=>!!G.used[x.id+'-'+ti+'-'+i])),
+    qs:x.topics.map(t=>pr.map((y,i)=>{const q=t.qs[i]||{};return (q.q||'').slice(0,90)+(q.a?' → '+q.a.slice(0,40):'')}))}});
+  return v;
+}
+function pultPush(){if(!PU.ref)return;clearTimeout(PU.t);PU.t=setTimeout(()=>{const v=pultView(),s=JSON.stringify({...v,at:0});if(s===PU.last)return;PU.last=s;PU.ref.child('view').set(v).catch(()=>{})},120)}
+new MutationObserver(()=>pultPush()).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true});
+setInterval(()=>{if(PU.ref)PU.ref.child('ping').set(Date.now()).catch(()=>{})},15000);
+function pultClick(rootId,d,inputs){const root=$(rootId);if(!root)return;
+  for(const id in inputs||{}){const el=root.querySelector('#'+CSS.escape(id));if(el){el.value=inputs[id];el.dispatchEvent(new Event('input',{bubbles:true}))}}
+  const key=JSON.stringify(sortObj(d||{}));const b=[...root.querySelectorAll('button')].find(x=>JSON.stringify(sortObj({...x.dataset}))===key);if(b&&!b.disabled)b.click()}
+function pultMedia(op){const m=$('qov').classList.contains('on')?$('qbox'):$('main');const all=[...m.querySelectorAll('video,audio')];const el=all.find(x=>!x.paused)||all[0];if(!el)return;
+  if(op==='play')el.play().catch(()=>{});else if(op==='pause')el.pause();else if(op==='restart'){el.currentTime=0;el.play().catch(()=>{})}}
+function pultExec(c){
+  if(c.a==='click')pultClick(c.root,c.d,c.inputs);
+  else if(c.a==='cell'){if($('qov').classList.contains('on'))return;const b=$('main').querySelector(`.c[data-q="${c.k}"]`);if(b&&!b.disabled)b.click()}
+  else if(c.a==='nav'){if($('qov').classList.contains('on'))return;c.dir>0?goNext():goPrev()}
+  else if(c.a==='score'){const u=+c.u,d=parseInt(c.d,10);if(!U()[u]||!d)return;U()[u].score+=d;addLog(u,d,'с пульта');saveG();render();if(cur)drawDyn();showUndo()}
+  else if(c.a==='undo'){for(let k=G.log.length-1;k>=0;k--)if(!G.log[k].undone){undoLog(k);if(cur)drawDyn();break}}
+  else if(c.a==='media')pultMedia(c.op);
+  else if(c.a==='mnp')flipMnp(+c.u);
+  else if(c.a==='sur'){sRi=+c.ri;sSel=null;if(c.chest)sChest=+c.chest;const err=surDrop(c.src,c.k);PU.ref.child('msg').set({t:err||'',at:Date.now()});pultPush()}
+  else if(c.a==='surgen'||c.a==='surclr'){const r=rounds()[+c.ri];if(!r||+c.ri>2)return;G.sur[r.id]=c.a==='surgen'?genSur(r,+c.ri):{cells:{}};saveG();if($('sov').classList.contains('on'))drawSur();pultPush()}
+}
+/* окно с секретным QR пульта */
+$('bPult').onclick=()=>{drawPult();$('uov').classList.add('on')};
+async function drawPult(){const h=$('ubox');
+  if(!FB.db||!G.fbcfg){h.innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px">Пульт ведущего</h2><p class="note">Сначала подключите Firebase в окне «Телефоны» — пульт работает через ту же базу.</p><div class="row2"><button class="big" data-uclose>Закрыть</button></div>`;return}
+  if(!PU.ref)pultInit();const link=pultLink();
+  h.innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px;text-align:center">Пульт ведущего</h2><p class="note" style="text-align:center">Секретный код: сканируйте своим телефоном и сразу закройте окно, чтобы игроки не увидели. С пульта видно ответы.</p><div class="qr" id="pqr"></div>
+   <div class="row2"><button data-ucopy>Скопировать ссылку</button><button class="del" data-unew>Новый ключ (старый пульт отключится)</button></div><div class="row2"><button class="big" data-uclose>Закрыть</button></div>`;
+  try{await loadJS(QRJS);const q=$('pqr');if(q){q.innerHTML='';new QRCode(q,{text:link,width:240,height:240,correctLevel:QRCode.CorrectLevel.L})}}catch(e){const q=$('pqr');if(q)q.outerHTML=`<p class="link">${esc(link)}</p>`}}
+$('ubox').addEventListener('click',async e=>{const d=e.target.closest('button')?.dataset;if(!d)return;
+  if(d.uclose!=null)$('uov').classList.remove('on');
+  else if(d.ucopy!=null){try{await navigator.clipboard.writeText(pultLink());e.target.textContent='Скопировано'}catch(err){e.target.textContent='Не удалось'}}
+  else if(d.unew!=null){if(e.target.textContent!=='Точно?'){e.target.textContent='Точно?';return}if(PU.ref)PU.ref.remove().catch(()=>{});if(PU.cref)PU.cref.off();PU.cref=null;PU.ref=null;G.pultKey=null;saveG();pultInit();drawPult()}});
 
 /* ---------- телефоны ---------- */
 function parseCfg(t,url){const o={};for(const k of['apiKey','authDomain','databaseURL','projectId','storageBucket','messagingSenderId','appId']){const m=t.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(m)o[k]=m[1]}if(url)o.databaseURL=url.trim().replace(/\/$/,'');return o.apiKey&&o.databaseURL?o:null}
@@ -788,7 +864,7 @@ const SAMPLE=[
 async function loadSample(){pack.rounds=pack.rounds.concat(clone(SAMPLE).filter(r=>!pack.rounds.some(x=>x.id===r.id)));if(!pack.final)pack.final={topic:'Космос',q:'Как звали первую женщину-космонавта?',a:'Валентина Терешкова',type:'normal',m:null,am:null};await savePack();render()}
 
 /* ---------- старт ---------- */
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){['pov','hov','kov','sov'].forEach(x=>$(x).classList.remove('on'))}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){['pov','hov','kov','sov','uov'].forEach(x=>$(x).classList.remove('on'))}});
 (async()=>{
   idb=await idbOpen();
   try{const p=await kvGet('pack');if(p&&Array.isArray(p.rounds))pack=p}catch(e){}
