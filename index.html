@@ -131,10 +131,22 @@ button.sc:hover{border-color:rgba(255,255,255,.4)}
 .hist button{min-height:34px;font-size:13px}
 .hist s{color:var(--mut)}
 .surb{font-size:clamp(60px,14vw,110px);line-height:1;text-align:center;margin-top:10px}
-.sgrid .c{font-size:clamp(13px,2.6vw,20px)}
-.sgrid .c.s{background:linear-gradient(180deg,#7a2bd0,#4b1590);color:#fff}
+.sgrid .c{flex-direction:column;justify-content:flex-start;gap:2px;padding:5px 4px;min-height:78px;font-size:clamp(13px,2.2vw,18px);cursor:pointer;user-select:none;-webkit-user-select:none}
+.sgrid .c small{font:400 11px/1.2 Rubik,sans-serif;color:var(--ink);opacity:.85;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.sgrid .c.s{background:linear-gradient(180deg,#7a2bd0,#4b1590);color:#fff;touch-action:none}
 .sgrid .c.sel{outline:3px solid var(--gold)}
+.sgrid .c.over{outline:3px dashed var(--ok)}
 .sgrid .c.u{opacity:.4}
+.spal{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px;align-items:center}
+.spal button{touch-action:none;user-select:none;-webkit-user-select:none;background:rgba(122,43,208,.55)}
+.spal button.on{background:var(--gold);color:#1a1300}
+.spal button.del{background:rgba(255,93,93,.22)}
+.spal button.over{outline:3px dashed var(--ok)}
+.chestv{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mut)}
+.chestv input{width:90px!important;padding:8px!important}
+.sinfo{background:rgba(0,0,0,.3);border-radius:10px;padding:10px 12px;margin:6px 0;text-align:left;line-height:1.4}
+@media(max-width:520px){.sgrid .c small{font-size:9px;-webkit-line-clamp:2}.sgrid .c{min-height:64px}}
+.ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-120%);background:var(--gold);color:#1a1300;font-weight:700;padding:8px 12px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:nowrap}
 .tsel{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;padding:9px 6px;font-size:14px}
 .chk{display:flex;gap:10px;align-items:center;margin:10px 0;font-weight:500;cursor:pointer}
 .chk input{width:22px;height:22px}
@@ -559,33 +571,80 @@ $('pbox').addEventListener('click',e=>{const d=e.target.dataset;
   else if(d.pcancel!=null)$('pov').classList.remove('on')});
 
 /* ---------- карта сюрпризов (видит только ведущий) ---------- */
-let sSel=null,sConf=0;
-$('bSur').onclick=()=>{sSel=null;drawSur();$('sov').classList.add('on')};
+let sSel=null,sConf=0,sRi=0,sInfo=null;
+const surRounds=()=>rounds().slice(0,3);
+function getSur(r,idx){if(!G.sur[r.id]){G.sur[r.id]=genSur(r,idx);saveG()}return G.sur[r.id].cells}
+$('bSur').onclick=()=>{sSel=null;sInfo=null;sRi=G.phase==='board'&&G.ri<=2?G.ri:0;drawSur();$('sov').classList.add('on')};
 function drawSur(){
-  const h=$('sbox'),r=curR();
+  const h=$('sbox'),rs=surRounds();
   const head=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px">Сюрпризы</h2>`;
   if(!G.surOn){h.innerHTML=head+`<p class="note">Сюрпризы выключены — включите их в окне «Игроки».</p><div class="row2"><button class="big" data-sx>Закрыть</button></div>`;return}
-  if(G.phase!=='board'||!r||G.ri>2){h.innerHTML=head+`<p class="note">Сюрпризы бывают только в раундах 1–3.</p><div class="row2"><button class="big" data-sx>Закрыть</button></div>`;return}
-  ensureSur();const pr=prices(r),cells=G.sur[r.id].cells;
-  h.innerHTML=head+`<p class="note">Видно только сейчас — не показывайте экран игрокам. Чтобы переложить сюрприз, нажмите на него, потом на свободную клетку.</p>
+  if(!rs.length){h.innerHTML=head+`<p class="note">Сначала добавьте раунды в редакторе.</p><div class="row2"><button class="big" data-sx>Закрыть</button></div>`;return}
+  if(sRi>=rs.length)sRi=0;
+  const r=rs[sRi],pr=prices(r),cells=getSur(r,sRi);
+  const selPal=sSel&&sSel.from==='pal'?sSel.t:null,selCell=sSel&&sSel.from==='cell'?sSel.k:null;
+  const snip=q=>q&&q.q?esc(q.q.length>60?q.q.slice(0,58)+'…':q.q):q&&q.m?'[медиа]':'—';
+  let info='';
+  if(sInfo){const [ti,i]=sInfo.split('-').map(Number),q={...emptyQ(),...(r.topics[ti]?.qs[i]||{})},s=cells[sInfo];
+    info=`<div class="sinfo"><b>${esc(r.topics[ti]?.name)} · ${pr[i]}</b>${s?` · ${SUR[s.t].i} ${SUR[s.t].n}${s.t==='chest'?' +'+s.v:''}`:''}${q.type!=='normal'?' · '+TYPES[q.type]:''}<br>${esc(q.q)||'<i>текст вопроса не задан</i>'}${q.m?' <span class="chip">медиа</span>':''}<br><span style="color:var(--gold)">Ответ: ${esc(q.a)||'—'}</span></div>`}
+  h.innerHTML=head+`<div class="shead" style="padding:0 0 8px;border:0">${rs.map((x,k)=>`<button data-sr="${k}" class="${k===sRi?'on':''}">${esc(x.name)}</button>`).join('')}</div>
+  <p class="note">Не показывайте этот экран игрокам. Перетащите сюрприз из панели на клетку (или нажмите на сюрприз, потом на клетку). Сюрприз на табло тоже можно перетащить на другую клетку или в «Убрать». Нажмите на клетку, чтобы увидеть вопрос.</p>
+  <div class="spal">${Object.entries(SUR).map(([t,s])=>`<button data-pt="${t}" class="${selPal===t?'on':''}" title="${esc(s.d)}">${s.i} ${s.n}</button>`).join('')}<label class="chestv">🎁 сумма <input id="chestV" type="number" step="100" min="100" max="1000" inputmode="numeric" value="${sChest}"></label><button data-trash class="del">🗑 Убрать</button></div>
   <div class="board sgrid">${r.topics.map((t,ti)=>`<div class="row" style="${cols(pr.length)}"><div class="t">${esc(t.name)}</div>${pr.map((pv,i)=>{const k=ti+'-'+i,s=cells[k],u=G.used[r.id+'-'+k];
-    return `<button class="c${s?' s':''}${sSel===k?' sel':''}${u?' u':''}" data-sc="${k}" title="${s?esc(SUR[s.t].n+(s.t==='chest'?' +'+s.v:'')):''}">${s?SUR[s.t].i+(s.t==='chest'?' '+s.v:''):pv}</button>`}).join('')}</div>`).join('')}</div>
-  <p class="note" id="sMsg">${Object.values(SUR).map(s=>s.i+' '+s.n+' — '+s.d).join(' · ')}</p>
-  <div class="row2"><button class="big" data-sx>Готово</button><button data-sre>Разложить заново</button>${sSel?'<button class="del" data-srm>Убрать выбранный</button>':''}</div>`;
+    return `<div class="c${s?' s':''}${selCell===k||sInfo===k&&!sSel?' sel':''}${u?' u':''}" data-sc="${k}" role="button" tabindex="0"><span class="pv">${pv}${s?' · '+SUR[s.t].i+(s.t==='chest'?' '+s.v:''):''}</span><small>${s?SUR[s.t].n:snip(t.qs[i])}</small></div>`}).join('')}</div>`).join('')}</div>
+  <p class="note" id="sMsg">${sSel?'Теперь нажмите на клетку, куда поставить.':Object.values(SUR).map(s=>s.i+' '+s.n+' — '+s.d).join(' · ')}</p>${info}
+  <div class="row2"><button class="big" data-sx>Готово</button><button data-sre>Разложить случайно</button><button class="del" data-sclr>Очистить раунд</button></div>`;
 }
-$('sbox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,r=curR();
+let sChest=500;
+function surDrop(src,k){
+  const rs=surRounds(),r=rs[sRi],cells=getSur(r,sRi),msg=t=>{sSel=null;drawSur();$('sMsg').textContent=t;$('sMsg').classList.add('neg')};
+  if(k==='trash'){if(src.from==='cell')delete cells[src.k];sSel=null;sInfo=null;saveG();drawSur();return}
+  const [ti,i]=k.split('-').map(Number);
+  const s=src.from==='pal'?{t:src.t,v:src.t==='chest'?Math.max(100,Math.min(1000,Math.round((sChest||500)/100)*100)):0}:cells[src.k];if(!s)return;
+  if(src.from==='cell'&&src.k===k){sSel=null;drawSur();return}
+  if(G.used[r.id+'-'+k])return msg('Эта клетка уже сыграна.');
+  if(s.t==='bomb'&&i===0)return msg('Бомба не ставится на самую дешёвую клетку.');
+  if(s.t==='host'&&i!==0)return msg('«Вопрос от ведущего» — только на самой дешёвой клетке.');
+  const other=Object.keys(cells).find(x=>x!==k&&x!==(src.from==='cell'?src.k:'')&&+x.split('-')[0]===ti);
+  if(other)return msg(`В теме «${r.topics[ti].name}» уже есть сюрприз — в теме не больше одного. Сначала уберите его.`);
+  if(s.t==='steal'&&Object.keys(cells).some(x=>x!==k&&x!==(src.from==='cell'?src.k:'')&&cells[x].t==='steal'))return msg('Кража — не больше одной за раунд.');
+  cells[k]={...s};if(src.from==='cell')delete cells[src.k];sSel=null;sInfo=k;saveG();drawSur();
+}
+/* перетаскивание пальцем или мышью */
+let sDrag=null;
+$('sbox').addEventListener('pointerdown',e=>{
+  if(e.button>0)return;const pal=e.target.closest('[data-pt]'),cell=e.target.closest('[data-sc]'),trash=e.target.closest('[data-trash]');
+  if(trash){e.preventDefault();if(sSel)surDrop(sSel,'trash');return}
+  if(!pal&&!cell)return;
+  const r=surRounds()[sRi],cells=getSur(r,sRi);
+  const src=pal?{from:'pal',t:pal.dataset.pt}:cells[cell.dataset.sc]?{from:'cell',k:cell.dataset.sc}:null;
+  sDrag={src,x:e.clientX,y:e.clientY,el:pal||cell,moved:false,ghost:null,over:null};
+  if(src)e.preventDefault();
+});
+document.addEventListener('pointermove',e=>{if(!sDrag||!sDrag.src)return;
+  if(!sDrag.moved&&Math.hypot(e.clientX-sDrag.x,e.clientY-sDrag.y)<8)return;
+  if(!sDrag.moved){sDrag.moved=true;const g=document.createElement('div');g.className='ghost';
+    const s=sDrag.src.from==='pal'?SUR[sDrag.src.t]:SUR[getSur(surRounds()[sRi],sRi)[sDrag.src.k].t];g.textContent=s.i+' '+s.n;document.body.appendChild(g);sDrag.ghost=g}
+  sDrag.ghost.style.left=e.clientX+'px';sDrag.ghost.style.top=e.clientY+'px';
+  const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-sc],[data-trash]');
+  if(sDrag.over!==t){sDrag.over?.classList.remove('over');t?.classList.add('over');sDrag.over=t}});
+document.addEventListener('pointerup',e=>{if(!sDrag)return;const d=sDrag;sDrag=null;
+  if(d.ghost)d.ghost.remove();d.over?.classList.remove('over');
+  if(d.moved){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-sc],[data-trash]');if(t)surDrop(d.src,t.dataset.trash!=null?'trash':t.dataset.sc);return}
+  /* простое нажатие */
+  if(d.el.dataset.pt){sSel=sSel&&sSel.from==='pal'&&sSel.t===d.el.dataset.pt?null:{from:'pal',t:d.el.dataset.pt};drawSur();return}
+  const k=d.el.dataset.sc;
+  if(sSel&&!(sSel.from==='cell'&&sSel.k===k)){surDrop(sSel,k);return}
+  if(sSel){sSel=null;drawSur();return}
+  sInfo=k;sSel=d.src;drawSur()});
+document.addEventListener('pointercancel',()=>{if(sDrag){sDrag.ghost?.remove();sDrag.over?.classList.remove('over');sDrag=null}});
+$('sbox').addEventListener('input',e=>{if(e.target.id==='chestV')sChest=parseInt(e.target.value,10)||500});
+$('sbox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.sx!=null){$('sov').classList.remove('on');return}
-  const cells=G.sur[r.id].cells,msg=t=>{$('sMsg').textContent=t};
-  if(d.sre!=null){if(!sConf){sConf=1;b.textContent='Точно? Расстановка сменится';setTimeout(()=>sConf=0,3000);return}sConf=0;G.sur[r.id]=genSur(r,G.ri);sSel=null;saveG();drawSur()}
-  else if(d.srm!=null){delete cells[sSel];sSel=null;saveG();drawSur()}
-  else if(d.sc){const k=d.sc,[ti,i]=k.split('-').map(Number);
-    if(cells[k]){sSel=sSel===k?null:k;drawSur();return}
-    if(!sSel)return;const s=cells[sSel],[sti]=sSel.split('-').map(Number);
-    if(G.used[r.id+'-'+k])return msg('Эта клетка уже сыграна.');
-    if(s.t==='bomb'&&i===0)return msg('Бомба не ставится на самую дешёвую клетку.');
-    if(s.t==='host'&&i!==0)return msg('«Вопрос от ведущего» — только на самой дешёвой клетке.');
-    if(ti!==sti&&Object.keys(cells).some(x=>x!==sSel&&+x.split('-')[0]===ti))return msg('В этой теме уже есть сюрприз — в теме не больше одного.');
-    cells[k]=s;delete cells[sSel];sSel=null;saveG();drawSur()}
+  const r=surRounds()[sRi];
+  if(d.sr!=null){sRi=+d.sr;sSel=null;sInfo=null;drawSur()}
+  else if(d.sre!=null){if(sConf!==1){sConf=1;b.textContent='Точно? Расстановка сменится';setTimeout(()=>sConf=0,3000);return}sConf=0;G.sur[r.id]=genSur(r,sRi);sSel=null;sInfo=null;saveG();drawSur()}
+  else if(d.sclr!=null){if(sConf!==2){sConf=2;b.textContent='Точно убрать все?';setTimeout(()=>sConf=0,3000);return}sConf=0;G.sur[r.id]={cells:{}};sSel=null;sInfo=null;saveG();drawSur()}
 });
 
 /* ---------- телефоны ---------- */
