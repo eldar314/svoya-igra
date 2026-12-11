@@ -166,7 +166,7 @@ function surHTML(){
   const m=M[sRi],n=m.prices.length;let info='';
   if(sInfo){const [ti,i]=sInfo.split('-').map(Number),s=m.cells[sInfo];info=`<div class="info"><b>${esc(m.topics[ti])} · ${m.prices[i]}</b>${s?' · '+SUR[s.t].i+' '+SUR[s.t].n+(s.t==='chest'?' +'+s.v:''):''}<br>${esc(m.qs[ti][i])||'—'}</div>`}
   return `<div class="grp">${M.map((x,k)=>`<button data-sr="${k}" class="${k===sRi?'on':''}">${esc(x.n)}</button>`).join('')}</div>
-   <div class="pal">${Object.entries(SUR).map(([t,s])=>`<button data-pt="${t}" class="${sSel&&sSel.from==='pal'&&sSel.t===t?'on':''}">${s.i} ${s.n}</button>`).join('')}</div>
+   <div class="pal">${Object.entries(SUR).filter(([t])=>t!=='rnd').map(([t,s])=>`<button data-pt="${t}" class="${sSel&&sSel.from==='pal'&&sSel.t===t?'on':''}">${s.i} ${s.n}</button>`).join('')}</div>
    <div class="grp"><span class="lbl" style="margin:0">🎁 сумма сундука</span><input class="inp" id="chest" type="number" step="100" inputmode="numeric" value="${chest}" style="width:100px;flex:0 0 100px"><button class="del" data-trash ${sSel&&sSel.from==='cell'?'':'disabled'}>🗑 Убрать выбранный</button></div>
    <p class="lbl">${sSel?'Теперь нажмите на клетку, куда поставить':'Нажмите на сюрприз (в панели или на табло), потом на клетку. Нажмите на клетку, чтобы увидеть вопрос.'}</p>
    ${sMsg?`<div class="msg">${esc(sMsg)}</div>`:''}

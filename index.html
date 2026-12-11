@@ -346,8 +346,9 @@ function renderBars(){
   if(G.mnpArm!=null&&U()[G.mnpArm])h+=`<div class="bar arm"><span>«Минус на плюс»: ${esc(U()[G.mnpArm].name)} выбирает клетку — отвечает только она</span><button data-mnpx>Отмена</button></div>`;
   else if(G.phase==='board'&&rounds().length)U().forEach((p,u)=>{if(mnpOk(u))h+=`<div class="bar"><span>${esc(p.name)} — «Минус на плюс»: счёт ${p.score} можно сменить на +${-p.score}</span><button data-mnp="${u}">Сменить знак</button></div>`});
   const r=curR();
+  /* в начале каждого раунда первую клетку выбирает последнее место */
   if(!h&&G.phase==='board'&&r&&!isSpecial(r)&&U().length>1){const pr=prices(r),any=r.topics.some((t,ti)=>pr.some((x,i)=>G.used[r.id+'-'+ti+'-'+i]));const sc=U().map(p=>p.score),mn=Math.min(...sc);
-    if(!any&&Math.max(...sc)-mn>GAP){const j=sc.indexOf(mn);h+=`<div class="bar arm"><span>Первым клетку выбирает ${esc(U()[j].name)} — последнее место</span></div>`}}
+    if(!any&&mn<Math.max(...sc)){const j=sc.indexOf(mn);h+=`<div class="bar arm"><span>Первым клетку выбирает ${esc(U()[j].name)} — последнее место</span></div>`}}
   el.innerHTML=h;
 }
 $('scores').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b)openQuick(+b.dataset.u)});
@@ -399,18 +400,15 @@ function genSur(r,idx){
   const [a,b]=SURCNT[idx];const k=Math.min(T,a+rnd(b-a+1));const rows=shuffle([...Array(T).keys()]).slice(0,k);
   let steal=0;
   rows.forEach((ti,x)=>{let t;
-    if(x===0)t='host';else{t=!steal&&rnd(4)===0?'steal':'rnd';if(t==='steal')steal=1}
+    if(x===0)t='host';else{const opts=['bomb','chest','dbl'];if(!steal)opts.push('steal');t=opts[rnd(opts.length)];if(t==='steal')steal=1}
+    if(t==='bomb'&&n<2)t='chest';
     const i=t==='host'?0:t==='bomb'?1+rnd(n-1):rnd(n);
     cells[ti+'-'+i]={t,v:t==='chest'?100*(1+rnd(10)):0}});
   return {cells};
 }
 function ensureSur(){if(!G.surOn||G.phase!=='board')return;const r=curR();if(!r||G.ri>2||G.sur[r.id]||isSpecial(r))return;G.sur[r.id]=genSur(r,G.ri);saveG()}
-/* баланс: при отрыве лидера от отстающего больше 1500 сюрприз 🎲 чуть жалеет отстающих (±5 п.п.), бомба не чаще 25% */
-const GAP=1500;
-function standing(j){const sc=U().map(p=>p.score),lead=Math.max(...sc),last=Math.min(...sc),me=sc[j];if(lead-last<=GAP)return 0;if(me===lead)return 1;if(lead-me>GAP)return -1;return 0}
-function rollSur(j,i,not){let w={bomb:20,chest:40,dbl:40};const st=j==null?0:standing(j);
-  if(st<0)w={bomb:15,chest:42.5,dbl:42.5};else if(st>0)w={bomb:25,chest:37.5,dbl:37.5};
-  if(i===0)w.bomb=0;if(not)w[not]=0;
+/* «🎲 Случайный» (старые сохранения) и «Перевыбрать сюрприз»: бомба, сундук или двойник поровну; бомба не на самой дешёвой клетке */
+function rollSur(j,i,not){const w={bomb:1,chest:1,dbl:1};if(i===0)w.bomb=0;if(not)w[not]=0;
   const tot=Object.values(w).reduce((a,b)=>a+b,0);let x=Math.random()*tot;for(const k in w){x-=w[k];if(x<0)return k}return 'chest'}
 const leaderOf=()=>{const pp=U();let b=0;pp.forEach((p,j)=>{if(p.score>pp[b].score)b=j});return b};
 const surAt=(r,ti,i)=>G.surOn&&G.sur[r.id]&&G.sur[r.id].cells[ti+'-'+i]||null;
@@ -821,7 +819,7 @@ function drawSur(){
     info=`<div class="sinfo"><b>${esc(r.topics[ti]?.name)} · ${pr[i]}</b>${s?` · ${SUR[s.t].i} ${SUR[s.t].n}${s.t==='chest'?' +'+s.v:''}`:''}${q.type!=='normal'?' · '+TYPES[q.type]:''}<br>${esc(q.q)||'<i>текст вопроса не задан</i>'}${q.m?' <span class="chip">медиа</span>':''}<br><span style="color:var(--gold)">Ответ: ${esc(q.a)||'—'}</span></div>`}
   h.innerHTML=head+`<div class="shead" style="padding:0 0 8px;border:0">${rs.map((x,k)=>`<button data-sr="${k}" class="${k===sRi?'on':''}">${esc(x.name)}</button>`).join('')}</div>
   <p class="note">Не показывайте этот экран игрокам. Перетащите сюрприз из панели на клетку (или нажмите на сюрприз, потом на клетку). Сюрприз на табло тоже можно перетащить на другую клетку или в «Убрать». Нажмите на клетку, чтобы увидеть вопрос.</p>
-  <div class="spal">${Object.entries(SUR).map(([t,s])=>`<button data-pt="${t}" class="${selPal===t?'on':''}" title="${esc(s.d)}">${s.i} ${s.n}</button>`).join('')}<label class="chestv">🎁 сумма <input id="chestV" type="number" step="100" min="100" max="1000" inputmode="numeric" value="${sChest}"></label><button data-trash class="del">🗑 Убрать</button></div>
+  <div class="spal">${Object.entries(SUR).filter(([t])=>t!=='rnd').map(([t,s])=>`<button data-pt="${t}" class="${selPal===t?'on':''}" title="${esc(s.d)}">${s.i} ${s.n}</button>`).join('')}<label class="chestv">🎁 сумма <input id="chestV" type="number" step="100" min="100" max="1000" inputmode="numeric" value="${sChest}"></label><button data-trash class="del">🗑 Убрать</button></div>
   <div class="board sgrid">${r.topics.map((t,ti)=>`<div class="row" style="${cols(pr.length)}"><div class="t">${esc(t.name)}</div>${pr.map((pv,i)=>{const k=ti+'-'+i,s=cells[k],u=G.used[r.id+'-'+k];
     return `<div class="c${s?' s':''}${selCell===k||sInfo===k&&!sSel?' sel':''}${u?' u':''}" data-sc="${k}" role="button" tabindex="0"><span class="pv">${pv}${s?' · '+SUR[s.t].i+(s.t==='chest'?' '+s.v:''):''}</span><small>${s?SUR[s.t].n:snip(t.qs[i])}</small></div>`}).join('')}</div>`).join('')}</div>
   <p class="note" id="sMsg">${sSel?'Теперь нажмите на клетку, куда поставить.':Object.values(SUR).map(s=>s.i+' '+s.n+' — '+s.d).join(' · ')}</p>${info}
