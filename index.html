@@ -220,7 +220,8 @@ const unitOfPid=pid=>{const j=G.players.findIndex(p=>p.pid===pid);if(j<0)return 
 const unitPids=u=>TM()?G.players.filter(p=>p.pid&&p.team===u).map(p=>p.pid):(G.players[u]&&G.players[u].pid?[G.players[u].pid]:[]);
 const members=u=>G.players.filter(p=>p.team===u).map(p=>p.name);
 function addLog(u,d,why){G.log.push({m:TM()?'t':'p',u,n:U()[u]?.name||'',d,why:why||'',at:Date.now()});if(G.log.length>40)G.log.splice(0,G.log.length-40)}
-function undoLog(k){const e=G.log[k];if(!e||e.undone)return;const arr=e.m==='t'?G.teams:G.players;if(arr[e.u])arr[e.u].score-=e.d;e.undone=true;clearTimeout(toastT);$('toast').innerHTML='';saveG();render()}
+function undoLog(k){const e=G.log[k];if(!e||e.undone)return;const arr=e.m==='t'?G.teams:G.players;if(arr[e.u])arr[e.u].score-=e.d;if(e.mnp)delete G.mnpUsed[e.mnp];e.undone=true;clearTimeout(toastT);$('toast').innerHTML='';saveG();render()}
+function flipMnp(u){if(!mnpOk(u))return;const p=U()[u],d=-2*p.score;p.score+=d;G.mnpUsed[uKey(u)]=1;addLog(u,d,'«Минус на плюс»');G.log[G.log.length-1].mnp=uKey(u);G.mnpArm=null;saveG();render();showUndo()}
 /* «Минус на плюс»: счёт ≤ −(половина очков лидера), но не ближе к нулю чем −1000; раунды 1–3; один раз */
 function mnpOk(u){if(G.phase!=='board'||G.ri>2)return false;const arr=U(),p=arr[u];if(!p||G.mnpUsed[uKey(u)])return false;
   const lead=Math.max(...arr.map(x=>x.score));return p.score<=Math.min(-lead/2,-1000)}
@@ -298,12 +299,12 @@ function renderScores(){
 function renderBars(){
   const el=$('bars');if(!el)return;let h='';
   if(G.mnpArm!=null&&U()[G.mnpArm])h+=`<div class="bar arm"><span>«Минус на плюс»: ${esc(U()[G.mnpArm].name)} выбирает клетку — отвечает только она</span><button data-mnpx>Отмена</button></div>`;
-  else if(G.phase==='board'&&rounds().length)U().forEach((p,u)=>{if(mnpOk(u))h+=`<div class="bar"><span>${esc(p.name)} может сыграть «Минус на плюс»: верный ответ — счёт ${p.score} станет +${-p.score}</span><button data-mnp="${u}">Играть</button></div>`});
+  else if(G.phase==='board'&&rounds().length)U().forEach((p,u)=>{if(mnpOk(u))h+=`<div class="bar"><span>${esc(p.name)} — «Минус на плюс»: счёт ${p.score} можно сменить на +${-p.score}</span><button data-mnp="${u}">Сменить знак</button></div>`});
   el.innerHTML=h;
 }
 $('scores').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b)openQuick(+b.dataset.u)});
 $('bars').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.mnp!=null){G.mnpArm=+b.dataset.mnp;saveG();renderBars()}
+  if(b.dataset.mnp!=null)flipMnp(+b.dataset.mnp);
   else if(b.dataset.mnpx!=null){G.mnpArm=null;saveG();renderBars()}});
 
 /* ---------- быстрые очки ---------- */
@@ -315,7 +316,7 @@ function drawQuick(){
   $('kbox').innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0">${esc(p.name)}</h2><p class="note" style="margin:0 0 6px">Сейчас: <b class="${p.score<0?'neg':''}">${p.score}</b></p>
    <div class="chips">${[100,200,300,500,1000].map(v=>`<button data-kv="${v}">${v}</button>`).join('')}</div>
    <div class="qk"><button class="n" data-kd="-1" aria-label="Снять">−</button><input class="inp" id="kAmt" type="number" inputmode="numeric" placeholder="число" aria-label="Сколько очков"><button class="y" data-kd="1" aria-label="Начислить">+</button></div>
-   ${mnpOk(qu)?`<div class="row2"><button data-kmnp style="background:var(--ok);color:#03210f;font-weight:700">«Минус на плюс»</button></div>`:''}
+   ${mnpOk(qu)?`<div class="row2"><button data-kmnp style="background:var(--ok);color:#03210f;font-weight:700">«Минус на плюс»: ${p.score} → +${-p.score}</button></div>`:''}
    ${hist.length?`<div class="hist"><p class="lbl" style="margin:0 0 4px">Последние изменения</p>${hist.map(([e,k])=>{const t=`${esc(e.n)} ${e.d>0?'+':'−'}${Math.abs(e.d)}${e.why?' · '+esc(e.why):''}`;return `<div>${e.undone?`<s>${t}</s><span class="note" style="margin:0">отменено</span>`:`<span>${t}</span><button data-kundo="${k}">Отменить</button>`}</div>`}).join('')}</div>`:''}
    <div class="row2"><button class="big" data-kclose>Готово</button></div>`;
 }
@@ -325,7 +326,7 @@ $('kbox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
     const delta=v*+d.kd;U()[qu].score+=delta;addLog(qu,delta,'вручную');saveG();render();if(cur)drawDyn();
     $('kov').classList.remove('on');showUndo()}
   else if(d.kundo!=null){undoLog(+d.kundo);if(cur)drawDyn();drawQuick()}
-  else if(d.kmnp!=null){G.mnpArm=qu;saveG();$('kov').classList.remove('on');renderBars()}
+  else if(d.kmnp!=null){$('kov').classList.remove('on');flipMnp(qu)}
   else if(d.kclose!=null)$('kov').classList.remove('on')});
 $('kbox').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='kAmt'){e.preventDefault();$('kbox').querySelector(`[data-kd="${e.shiftKey?-1:1}"]`).click()}});
 function showUndo(){const k=G.log.length-1,e=G.log[k];if(!e)return;clearTimeout(toastT);
