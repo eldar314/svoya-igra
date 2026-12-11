@@ -729,11 +729,11 @@ function finalHTML(){
   const order=f.order&&f.order.length===pp.length?f.order:finOrder();
   const stk=j=>f.free[j]?'1000 без риска':String(f.stakes[j]);
   if(f.step==='intro')return `<div class="panel"><h2>Финал «All-in»</h2><p>Тема</p><div class="banner" style="margin-top:0">${esc(F.topic)||'—'}</div>
-    <ul class="rules"><li>Ставка — любая, до всех своих очков. Ставят вслух по очереди — от последнего места к первому, лидер последним.</li><li>Ответы пишут тайно — на телефоне или на бумаге.</li><li>У кого 0 очков или меньше — ставка 1000 без риска: верно +1000, неверно — ничего.</li></ul>
+    <ul class="rules"><li>Ставка — любая, до всех своих очков. Ставят вслух по очереди — от последнего места к первому, лидер последним.</li><li>Ответы пишут тайно — на телефоне или на бумаге.</li><li>У кого 0 очков или меньше — ставить нечего (ставка 0), но ответить можно.</li></ul>
     <p>Порядок ставок: ${order.map(j=>esc(pp[j].name)+' ('+pp[j].score+')').join(' → ')}</p><div class="row2"><button class="big" data-fin="stakes">Делать ставки</button></div></div>`;
   const made=`<ul class="vres">${order.filter(j=>f.stakes[j]!=null).map(j=>`<li><b>${esc(pp[j].name)}</b><span>${stk(j)}</span></li>`).join('')}</ul>`;
   if(f.step==='stakes'){const j=order[f.idx],sc=pp[j].score;
-    if(sc<=0)return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Счёт ${sc} — ставка 1000 без риска.</p>${made}<div class="row2"><button class="big" data-fin="stake">Дальше (${f.idx+1} из ${order.length})</button></div></div>`;
+    if(sc<=0)return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Счёт ${sc} — ставить нечего, ставка 0.</p>${made}<div class="row2"><button class="big" data-fin="stake">Дальше (${f.idx+1} из ${order.length})</button></div></div>`;
     return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Ставка вслух: от 0 до ${sc}.</p><input class="inp" id="fStake" type="number" inputmode="numeric" autocomplete="off" placeholder="Ставка" style="max-width:320px;text-align:center"><p id="fErr" class="neg" style="margin-top:8px"></p>${made}
       <div class="row2"><button data-fin="allin">Ва-банк: ${sc}</button><button class="big" data-fin="stake">Принять ставку (${f.idx+1} из ${order.length})</button></div></div>`}
   if(f.step==='q')return `<div class="panel"><p>${esc(F.topic)}</p><div class="q">${esc(F.q)}</div><div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>${G.ftimer?`<div class="tline" style="justify-content:center"><span>${G.ftimer} с на ответ</span><button data-fin="tim">Запустить</button></div><div class="timer"><i id="ftbar"></i></div>`:''}<p>Ответы пишут тайно — на телефоне или на бумаге.</p><p id="vlive">${liveHTML()}</p><div class="row2"><button class="big" data-fin="reveal">Показать правильный ответ</button></div></div>`;
@@ -750,7 +750,7 @@ function finAct(b){
   if(a==='stakes'){f.step='stakes';f.idx=0;f.stakes={};f.free={};f.res={};f.ans={};f.order=finOrder()}
   else if(a==='allin'){const j=order[f.idx];$('fStake').value=pp[j].score;return}
   else if(a==='stake'){const j=order[f.idx],sc=pp[j].score;
-    if(sc<=0){f.stakes[j]=1000;f.free[j]=1}
+    if(sc<=0){f.stakes[j]=0}
     else{const v=parseInt($('fStake').value,10);if(!(v>=finMin(sc)&&v<=sc)){$('fErr').textContent=`Ставка от ${finMin(sc)} до ${sc}`;return}f.stakes[j]=v}
     f.idx++;if(f.idx>=order.length){f.step='q';setVote({k:'fin',id:vid('fin'),open:true})}}
   else if(a==='tim'){startTimer(G.ftimer,'ftbar');return}
