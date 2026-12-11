@@ -82,7 +82,7 @@ h1{font:400 30px "Russo One",sans-serif;color:var(--gold);margin:0}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const V='10.12.2';
-const SUR={bomb:{n:'Бомба',i:'💣'},chest:{n:'Сундук',i:'🎁'},dbl:{n:'Двойник',i:'×2'},steal:{n:'Кража',i:'🦝'},host:{n:'Вопрос от ведущего',i:'🎤'}};
+const SUR={rnd:{n:'Случайный',i:'🎲'},bomb:{n:'Бомба',i:'💣'},chest:{n:'Сундук',i:'🎁'},dbl:{n:'Двойник',i:'×2'},steal:{n:'Кража',i:'🦝'},host:{n:'Вопрос от ведущего',i:'🎤'}};
 const qs=new URLSearchParams(location.search),key=(qs.get('k')||'').replace(/[^a-z0-9]/gi,'').slice(0,40);
 let cfg=null;try{cfg=JSON.parse(decodeURIComponent(escape(atob(qs.get('c')||''))))}catch(e){}
 const app=$('app');
@@ -145,7 +145,7 @@ function gameHTML(){
       ${q.ans||q.stage==='q'?`<div class="ans"><small>Ответ (видите только вы)</small>${esc(q.ans)||'—'}</div>`:''}
       ${q.media?mediaRow():''}
       ${q.lines.map(l=>`<div class="ln${/^(Один за всех|Кот в мешке|Аукцион|Бомба|Сундук|Двойник|Кража|Вопрос от ведущего|🎤)/.test(l)||/^Первым нажал/.test(l)?' big':''}">${esc(l)}</div>`).join('')}
-      ${ctrlsHTML(q.ctrls,'qbox')}</div>`;
+      ${ctrlsHTML(q.ctrls,'qbox')}${q.surre?`<div class="grp"><button data-surre>🎲 Перевыбрать сюрприз (видите только вы)</button></div>`:''}</div>`;
     return h}
   if(v.main)h+=`<div class="card">${v.main.lines.map(l=>`<div class="ln${/^\d{1,3}$/.test(l)?' big cd':''}">${esc(l)}</div>`).join('')}${v.main.extra.length?`<div class="ans"><small>Видите только вы</small>${v.main.extra.map(esc).join('<br>')}</div>`:''}${v.main.media?mediaRow():''}${ctrlsHTML(v.main.ctrls,'main')}</div>`;
   if(v.barTxt&&v.barTxt.length)h+=`<div class="bar">${v.barTxt.map(esc).join('<br>')}${ctrlsHTML(v.bars,'bars')}</div>`;
@@ -184,6 +184,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
     const inputs={};app.querySelectorAll('[data-in]').forEach(x=>inputs[x.dataset.in]=x.value);send({a:'click',root:d.root,d:it.d,inputs});return}
   if(d.cell){send({a:'cell',k:d.cell});return}
   if(d.med){send({a:'media',op:d.med});return}
+  if(d.surre!=null){send({a:'surre'});return}
   if(d.chip){amt=d.chip;draw();return}
   if(d.sd){const x=Math.abs(parseInt(amt,10)||0);if(!x){$('amt')?.focus();return}send({a:'score',u:+d.u,d:x*+d.sd});return}
   if(d.undo!=null){send({a:'undo'});return}

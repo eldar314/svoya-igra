@@ -345,6 +345,9 @@ function renderBars(){
   const el=$('bars');if(!el)return;let h='';
   if(G.mnpArm!=null&&U()[G.mnpArm])h+=`<div class="bar arm"><span>«Минус на плюс»: ${esc(U()[G.mnpArm].name)} выбирает клетку — отвечает только она</span><button data-mnpx>Отмена</button></div>`;
   else if(G.phase==='board'&&rounds().length)U().forEach((p,u)=>{if(mnpOk(u))h+=`<div class="bar"><span>${esc(p.name)} — «Минус на плюс»: счёт ${p.score} можно сменить на +${-p.score}</span><button data-mnp="${u}">Сменить знак</button></div>`});
+  const r=curR();
+  if(!h&&G.phase==='board'&&r&&!isSpecial(r)&&U().length>1){const pr=prices(r),any=r.topics.some((t,ti)=>pr.some((x,i)=>G.used[r.id+'-'+ti+'-'+i]));const sc=U().map(p=>p.score),mn=Math.min(...sc);
+    if(!any&&Math.max(...sc)-mn>GAP){const j=sc.indexOf(mn);h+=`<div class="bar arm"><span>Первым клетку выбирает ${esc(U()[j].name)} — последнее место</span></div>`}}
   el.innerHTML=h;
 }
 $('scores').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b)openQuick(+b.dataset.u)});
@@ -386,7 +389,7 @@ const roundDone=r=>rKind(r)==='rb'?(G.rs[r.id]||{}).step==='done':rKind(r)==='st
 const cols=n=>`grid-template-columns:minmax(0,1.6fr) repeat(${n},minmax(0,1fr))`;
 
 /* ---------- сюрпризы ---------- */
-const SUR={bomb:{n:'Бомба',i:'💣',d:'−500 без вопроса'},chest:{n:'Сундук',i:'🎁',d:'+100…+1000 без вопроса'},dbl:{n:'Двойник',i:'×2',d:'цена вопроса ×2'},steal:{n:'Кража',i:'🦝',d:'забрать цену клетки у команды выше'},host:{n:'Вопрос от ведущего',i:'🎤',d:'ведущий задаёт свой вопрос'}};
+const SUR={rnd:{n:'Случайный',i:'🎲',d:'бомба, сундук или двойник — решается при открытии'},bomb:{n:'Бомба',i:'💣',d:'−500 без вопроса'},chest:{n:'Сундук',i:'🎁',d:'+100…+1000 без вопроса'},dbl:{n:'Двойник',i:'×2',d:'цена вопроса ×2'},steal:{n:'Кража',i:'🦝',d:'забрать цену клетки у лидера'},host:{n:'Вопрос от ведущего',i:'🎤',d:'ведущий задаёт свой вопрос'}};
 const SURCNT=[[2,3],[3,4],[4,5]];
 const rnd=n=>Math.floor(Math.random()*n);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -396,13 +399,20 @@ function genSur(r,idx){
   const [a,b]=SURCNT[idx];const k=Math.min(T,a+rnd(b-a+1));const rows=shuffle([...Array(T).keys()]).slice(0,k);
   let steal=0;
   rows.forEach((ti,x)=>{let t;
-    if(x===0)t='host';else{const opts=['bomb','chest','dbl'];if(!steal)opts.push('steal');t=opts[rnd(opts.length)];if(t==='steal')steal=1}
-    if(t==='bomb'&&n<2)t='chest';
+    if(x===0)t='host';else{t=!steal&&rnd(4)===0?'steal':'rnd';if(t==='steal')steal=1}
     const i=t==='host'?0:t==='bomb'?1+rnd(n-1):rnd(n);
     cells[ti+'-'+i]={t,v:t==='chest'?100*(1+rnd(10)):0}});
   return {cells};
 }
 function ensureSur(){if(!G.surOn||G.phase!=='board')return;const r=curR();if(!r||G.ri>2||G.sur[r.id]||isSpecial(r))return;G.sur[r.id]=genSur(r,G.ri);saveG()}
+/* баланс: при отрыве лидера от отстающего больше 1500 сюрприз 🎲 чуть жалеет отстающих (±5 п.п.), бомба не чаще 25% */
+const GAP=1500;
+function standing(j){const sc=U().map(p=>p.score),lead=Math.max(...sc),last=Math.min(...sc),me=sc[j];if(lead-last<=GAP)return 0;if(me===lead)return 1;if(lead-me>GAP)return -1;return 0}
+function rollSur(j,i,not){let w={bomb:20,chest:40,dbl:40};const st=j==null?0:standing(j);
+  if(st<0)w={bomb:15,chest:42.5,dbl:42.5};else if(st>0)w={bomb:25,chest:37.5,dbl:37.5};
+  if(i===0)w.bomb=0;if(not)w[not]=0;
+  const tot=Object.values(w).reduce((a,b)=>a+b,0);let x=Math.random()*tot;for(const k in w){x-=w[k];if(x<0)return k}return 'chest'}
+const leaderOf=()=>{const pp=U();let b=0;pp.forEach((p,j)=>{if(p.score>pp[b].score)b=j});return b};
 const surAt=(r,ti,i)=>G.surOn&&G.sur[r.id]&&G.sur[r.id].cells[ti+'-'+i]||null;
 function renderMain(){
   const m=$('main'),rs=rounds();
@@ -460,7 +470,8 @@ function addD(j,v){cur.d[j]=(cur.d[j]||0)+v;U()[j].score+=v}
 function drawQ(){
   const box=$('qbox'),q=cur.q,pp=U(),who=cur.who!=null?pp[cur.who]:null;
   const head=`<div class="meta"><span>${esc(cur.topic)}${cur.mnp?' · «Минус на плюс»':''}</span><span class="pr">${cur.mnp&&who?`${who.score} → ${-who.score}`:value()}</span></div>`;
-  if(cur.stage==='sur'){const s=cur.sur,S=SUR[s.t];let body='';const back=`<div class="row2"><button class="big" data-close>К табло</button><button data-undo>Отменить</button></div>`;
+  if(cur.stage==='sur'){const s=cur.sur,S=SUR[s.t];let body='';
+    if(s.t==='rnd'){box.innerHTML=head+`<div class="surb">🎲</div><div class="banner">Сюрприз!</div><p class="sub">Бомба, сундук или двойник?</p><p class="lbl">Кто открыл клетку?</p>${unitBtns('sw')}<div class="row2"><button data-undo>Отменить</button></div>`;return}const back=`<div class="row2"><button class="big" data-close>К табло</button><button data-undo>Отменить</button></div>`;
     const res=()=>`<div class="pick" style="margin-bottom:8px">${Object.entries(cur.d).map(([j,v])=>`<div class="pl ${v>0?'win':'lose'}" style="grid-template-columns:1fr auto"><b>${esc(pp[j].name)}</b><span>${v>0?'+':'−'}${Math.abs(v)} → ${pp[j].score}</span></div>`).join('')}</div>`;
     if(s.t==='bomb'||s.t==='chest'){
       body=cur.done?res()+back:`<p class="sub">${s.t==='bomb'?'Минус 500 очков, вопроса не будет.':'Приз: +'+s.v+' очков, вопроса не будет.'}</p><p class="lbl">Кто открыл клетку?</p>${unitBtns('sw')}<div class="row2"><button data-undo>Отменить</button></div>`}
@@ -468,9 +479,9 @@ function drawQ(){
     else if(s.t==='host')body=`<p class="sub">Ведущий задаёт свой вопрос вслух и сам решает, верен ли ответ. Цена ${cur.price}.</p><div class="row2"><button class="big" data-sgo>Начать</button></div><div class="row2"><button data-undo>Отменить</button></div>`;
     else if(s.t==='steal'){
       if(cur.done)body=res()+back;
-      else if(cur.who==null)body=`<p class="sub">Можно забрать ${cur.price} очков у того, кто выше в таблице. Вопроса не будет.</p><p class="lbl">Кто открыл клетку?</p>${unitBtns('sw')}<div class="row2"><button data-undo>Отменить</button></div>`;
-      else{const up=pp.map((p,j)=>j).filter(j=>pp[j].score>who.score);
-        body=up.length?`<p class="lbl">${esc(who.name)} забирает ${cur.price} — у кого?</p>${unitBtns('st',up)}<div class="row2"><button data-undo>Отменить</button></div>`
+      else if(cur.who==null)body=`<p class="sub">Можно забрать ${cur.price} очков у лидера. Вопроса не будет.</p><p class="lbl">Кто открыл клетку?</p>${unitBtns('sw')}<div class="row2"><button data-undo>Отменить</button></div>`;
+      else{const L=leaderOf();
+        body=pp[L].score>who.score?`<p class="lbl">${esc(who.name)} забирает ${cur.price} у лидера — ${esc(pp[L].name)}</p>${unitBtns('st',[L])}<div class="row2"><button data-undo>Отменить</button></div>`
           :`<p class="sub">${esc(who.name)} и так на первом месте — красть не у кого. Клетка играется как обычный вопрос.</p><div class="row2"><button class="big" data-sgo>Играть вопрос</button></div><div class="row2"><button data-undo>Отменить</button></div>`}}
     box.innerHTML=head+`<div class="surb">${S.i}</div><div class="banner">${S.n}</div>`+body;return}
   if(cur.stage==='drum'){const us=drumTeams(),o=cur.one,an=o.anim||[];
@@ -517,7 +528,8 @@ $('qbox').addEventListener('click',e=>{
   if(d.to!=null){cur.who=+d.to;toQ();drawQ()}
   else if(d.ap!=null){cur.who=+d.ap;const v=$('aStake').value;drawQ();$('aStake').value=v}
   else if(d.ago!=null){if(cur.who==null)return;cur.stake=Math.max(cur.price,parseInt($('aStake').value,10)||cur.price);toQ();drawQ()}
-  else if(d.sw!=null){const j=+d.sw,s=cur.sur;cur.who=j;
+  else if(d.sw!=null){const j=+d.sw,s=cur.sur;cur.who=j;s.by=j;
+    if(s.t==='rnd'){s.t=rollSur(j,+cur.k.split('-').pop());s.v=s.t==='chest'?100*(1+rnd(10)):0;s.rolled=1;if(s.t==='dbl'){cur.who=null;ding()}}
     if(s.t==='bomb'||s.t==='chest'){addD(j,s.t==='bomb'?-500:s.v);cur.done=true;saveG();renderScores();if(s.t==='bomb')beep();else ding()}
     drawQ()}
   else if(d.st!=null){const t=+d.st;addD(cur.who,cur.price);addD(t,-cur.price);cur.done=true;saveG();renderScores();ding();drawQ()}
@@ -543,6 +555,12 @@ $('qbox').addEventListener('click',e=>{
     if(cur.one)G.one=cur.one.prev||{};
     delete G.used[cur.k];closeQ()}
 });
+/* «Перевыбрать сюрприз» — только с пульта ведущего */
+function surReroll(){if(!cur||cur.stage!=='sur'||!cur.sur||!['bomb','chest','dbl'].includes(cur.sur.t))return;const pp=U();
+  for(const j in cur.d)if(pp[j])pp[j].score-=Math.round(cur.d[j]);cur.d={};cur.done=false;
+  const s=cur.sur,j=cur.who??s.by;s.t=rollSur(j,+cur.k.split('-').pop(),s.t);s.v=s.t==='chest'?100*(1+rnd(10)):0;
+  if(j!=null&&(s.t==='bomb'||s.t==='chest')){cur.who=j;addD(j,s.t==='bomb'?-500:s.v);cur.done=true;if(s.t==='bomb')beep();else ding()}else cur.who=null;
+  saveG();renderScores();drawQ()}
 function closeQ(){clearTimeout(tm);const hadQ=lastQ;if(FB.ref)FB.ref.child('fs').remove().catch(()=>{});cur=null;if(G.only||hadQ){G.only=null;pushState()}$('qbox').querySelectorAll('audio,video').forEach(x=>x.pause());$('qbox').innerHTML='';$('qov').classList.remove('on');cur=null;closeBuzz();saveG();render()}
 
 /* ---------- «Один за всех»: барабан ---------- */
@@ -896,7 +914,7 @@ function pultView(){
     sur:G.surOn&&G.sur[r.id]?Object.fromEntries(Object.entries(G.sur[r.id].cells).map(([k,s])=>[k,SUR[s.t].i])):{},done:roundDone(r)}}
   if(qOn){const box=$('qbox'),md=box.querySelector('#qmedia audio,#qmedia video,#qans audio,#qans video');
     v.q={stage:cur.stage,head:lines(box,'.meta span').join(' · '),text:cur.hostQ?'Вопрос от ведущего — задайте свой вопрос вслух':cur.q.q||'',ans:cur.hostQ?'':cur.q.a||'',type:cur.q.type!=='normal'?TYPES[cur.q.type]:'',
-      hasM:!!cur.q.m,media:md?md.tagName.toLowerCase():'',lines:lines(box,'.banner,.sub,.buzz,#qdyn>.lbl'),ctrls:serCtrls(box)}}
+      hasM:!!cur.q.m,media:md?md.tagName.toLowerCase():'',surre:cur.stage==='sur'&&!!cur.sur&&['bomb','chest','dbl'].includes(cur.sur.t),lines:lines(box,'.banner,.sub,.buzz,#qdyn>.lbl'),ctrls:serCtrls(box)}}
   else if(G.phase==='final'||!r||roundDone(r)||isSpecial(r)){const m=$('main');v.main={lines:lines(m,'.panel h2,.panel>p,.panel .banner,.panel .cd,.panel .kchip,.panel .task,.panel .q,.panel .ans,.panel li,#fErr'),ctrls:serCtrls(m),media:!!m.querySelector('audio,video'),extra:pultExtra(r)}}
   if(G.surOn)v.surmap=rs.slice(0,3).map((x,idx)=>{const c=getSur(x,idx),pr=prices(x);return{n:x.name,topics:x.topics.map(t=>t.name),prices:pr,
     cells:Object.fromEntries(Object.entries(c).map(([k,s])=>[k,{t:s.t,v:s.v}])),used:x.topics.map((t,ti)=>pr.map((y,i)=>!!G.used[x.id+'-'+ti+'-'+i])),
@@ -924,6 +942,7 @@ function pultExec(c){
   else if(c.a==='undo'){for(let k=G.log.length-1;k>=0;k--)if(!G.log[k].undone){undoLog(k);if(cur)drawDyn();break}}
   else if(c.a==='media')pultMedia(c.op);
   else if(c.a==='mnp')flipMnp(+c.u);
+  else if(c.a==='surre')surReroll();
   else if(c.a==='sur'){sRi=+c.ri;sSel=null;if(c.chest)sChest=+c.chest;const err=surDrop(c.src,c.k);PU.ref.child('msg').set({t:err||'',at:Date.now()});pultPush()}
   else if(c.a==='surgen'||c.a==='surclr'){const r=rounds()[+c.ri];if(!r||+c.ri>2)return;G.sur[r.id]=c.a==='surgen'?genSur(r,+c.ri):{cells:{}};saveG();if($('sov').classList.contains('on'))drawSur();pultPush()}
 }
