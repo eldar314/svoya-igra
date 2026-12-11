@@ -132,7 +132,7 @@ function play(R,pid,name){
     drawVote();
     clearTimeout(timer);const b=$('btn'),m=$('msg');if(!b)return;
     b.className='';m.className='msg';
-    if(kicked){b.textContent='—';m.textContent='Ведущий убрал вас из игры. Войдите заново, если это ошибка.';return}
+    if(kicked){b.textContent='Войти заново';b.className='';m.textContent='Ведущий убрал вас из игры. Если это ошибка — нажмите кнопку, чтобы войти заново.';return}
     const out=S.out&&S.out[pid],w=S.winner,now=Date.now();
     if(now<lockUntil){b.className='lock';b.textContent='Рано!';m.textContent='Фальстарт — подождите секунду.';timer=setTimeout(draw,lockUntil-now+20);return}
     if(w&&w.pid===pid){b.className='win';b.textContent='Вы первый!';m.className='msg hot';m.textContent='Отвечайте!';return}
@@ -149,7 +149,7 @@ function play(R,pid,name){
     b.className='go';b.textContent='ЖМИ!';m.className='msg hot';m.textContent='Кнопки открыты';
   }
   function press(e){
-    e.preventDefault();if(kicked)return;
+    e.preventDefault();if(kicked){location.reload();return}
     const now=Date.now(),out=S.out&&S.out[pid];
     if(S.winner||out||now<lockUntil||(S.only&&!S.only[pid]))return;
     if(!S.open||waitLeft()>0){lockUntil=now+1000;try{navigator.vibrate&&navigator.vibrate(80)}catch(err){}if(S.q)R.child('fs/'+pid).set(S.q);draw();return}

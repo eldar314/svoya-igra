@@ -102,13 +102,16 @@ async function start(){
   catch(e){$('ld').textContent='Не удалось загрузить — проверьте интернет и обновите страницу.';return}
   const fapp=firebase.apps.length?firebase.app():firebase.initializeApp(cfg);
   R=firebase.database(fapp).ref('pult/'+key);
-  R.child('view').on('value',s=>{v=norm(s.val());if(v&&v.timer&&v.timer.key!==tKey){tKey=v.timer.key;tRecv=Date.now()}const k=v&&v.q?v.q.head+v.q.stage:(v&&v.main?v.main.lines.join('|'):'');if(k!==qKey){qKey=k;inVals={}}draw()});
+  R.child('view').on('value',s=>{v=norm(s.val());if(v&&v.timer&&v.timer.key!==tKey){tKey=v.timer.key;tRecv=Date.now()}const k=v&&v.q?v.q.head+v.q.stage:(v&&v.main?v.main.lines.join('|'):'');if(k!==qKey){qKey=k;inVals={}}syncIn();draw()});
   R.child('online').on('value',s=>{online=!!s.val();draw()});
   R.child('msg').on('value',s=>{const m=s.val();if(m&&Date.now()-m.at<10000){sMsg=m.t||'';draw()}});
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}});
   $('tabs').hidden=false;
 }
+/* поле поменяли на табло (например, «Ва-банк») — показываем новое значение и на пульте */
+let bVals={};
+function syncIn(){if(!v)return;const nv={};for(const g of [...(v.q?v.q.ctrls:[]),...(v.main?v.main.ctrls:[]),...v.bars])for(const it of g.items)if(it.in&&it.id){nv[it.id]=it.v;if(bVals[it.id]!==undefined&&bVals[it.id]!==it.v)inVals[it.id]=it.v}bVals=nv}
 /* Firebase выбрасывает пустые объекты и массивы — возвращаем их */
 function norm(v){if(!v)return v;const A=x=>Array.isArray(x)?x:x&&typeof x==='object'?Object.keys(x).reduce((a,k)=>(a[+k]=x[k],a),[]):[];
   const G=gs=>A(gs).map(g=>({...g,items:A(g.items).map(it=>({...it,d:it.d||{}}))}));

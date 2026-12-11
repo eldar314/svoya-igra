@@ -242,7 +242,8 @@ let G=ls.get(LG)||{};
 G={players:[{name:'Игрок 1',score:0},{name:'Игрок 2',score:0},{name:'Игрок 3',score:0}],used:{},ri:0,phase:'board',timer:20,ftimer:40,fin:null,fbcfg:null,room:null,
   teamMode:false,teams:[],log:[],sur:{},surOn:true,mnpUsed:{},mnpArm:null,rs:{},one:{},vote:null,capMode:true,...G};
 G.only=null;
-const saveG=()=>{ls.set(LG,G);pushScores()};
+let cur=null;
+const saveG=()=>{G.cur=cur||null;ls.set(LG,G);pushScores()};
 const rounds=()=>[...pack.rounds].sort((a,b)=>(a.order||0)-(b.order||0));
 const curR=()=>rounds()[G.ri];
 const prices=r=>r&&Array.isArray(r.prices)&&r.prices.length?r.prices:[1,2,3,4,5].map(k=>((r&&r.step)||100)*k);
@@ -304,10 +305,11 @@ async function fbConnect(){
     FB.ref.child('players').on('value',s=>syncPlayers(s.val()||{}));
     FB.ref.child('fs').on('value',s=>onFalseStart(s.val()||{}));
     FB.ref.child('state/winner').on('value',s=>{const w=s.val();if(JSON.stringify(w)===JSON.stringify(B.winner))return;B.winner=w;onWinner()});
-    FB.db.ref('.info/connected').on('value',s=>{FB.on=!!s.val();FB.err='';render();if($('hov').classList.contains('on'))drawPhones()});
+    FB.db.ref('.info/connected').on('value',s=>{FB.on=!!s.val();FB.err='';render();if(cur&&cur.stage==='q')drawDyn();if($('hov').classList.contains('on'))drawPhones()});
     lastScores='';listenVotes();pushState();pushScores();pultInit();
   }catch(e){FB.err=e.message||'Ошибка подключения';render()}
 }
+const PIDMAP={};
 function syncPlayers(obj){
   let ch=false;
   for(const pid in obj){if(!obj[pid]||!obj[pid].name)continue;const n=String(obj[pid].name).slice(0,24);const p=G.players.find(x=>x.pid===pid);
@@ -315,18 +317,20 @@ function syncPlayers(obj){
     if(!p){
       /* вернулся игрок с тем же именем (вышел, сменил телефон или браузер) — возвращаем его на место, в ту же команду */
       const nm=n.trim().toLowerCase(),old=G.players.filter(x=>x.pid!==pid&&x.name.trim().toLowerCase()===nm&&(!x.pid||!obj[x.pid]||obj[x.pid].off));
-      if(old.length===1){const o=old[0],op=o.pid;o.pid=pid;o.off=false;
+      if(old.length===1){const o=old[0],op=o.pid;o.pid=pid;o.off=false;if(op)PIDMAP[op]=pid;
         if(op){G.teams.forEach(t=>{if(t.cap===op)t.cap=pid});for(const u in G.one)G.one[u]=G.one[u].map(k=>k===op?pid:k);if(FB.ref)FB.ref.child('players/'+op).remove().catch(()=>{})}
         if(FB.ref)FB.ref.child('players/'+pid).update({name:o.name,team:o.team??null}).catch(()=>{});ch=true;continue}
       G.players=G.players.filter(x=>x.pid||x.score||!/^Игрок \d+$/.test(x.name));G.players.push({name:n,score:0,pid,delay:0,team});ch=true}
     else{if(p.name!==n){p.name=n;ch=true}if(team!==undefined&&p.team!==team){p.team=team;ch=true}}
     const pp=G.players.find(x=>x.pid===pid);if(pp&&!!pp.off!==!!obj[pid].off){pp.off=!!obj[pid].off;ch=true}}
+  if(ch&&pd&&$('pov').classList.contains('on')){let add=false;for(const p of G.players)if(p.pid&&!pd.players.some(x=>x.pid===p.pid||x.pid&&PIDMAP[x.pid]===p.pid)&&!pd.removed.includes(p.pid)){pd.players.push(clone(p));add=true}
+    const ae=document.activeElement,typing=ae&&$('pbox').contains(ae)&&ae.tagName==='INPUT'&&ae.type!=='checkbox';if(add&&!typing)drawP()}
   if(ch){saveG();renderScores();if(cur&&cur.stage==='q')drawDyn();if($('hov').classList.contains('on'))drawPhones();pushState()}
 }
 /* капитан команды: кнопка только у него (в «Один за всех» — у выбранного барабаном) */
-const capOf=u=>{const t=G.teams[u];if(!t)return null;const ms=G.players.filter(p=>p.team===u&&p.pid);return (ms.find(p=>p.pid===t.cap)||ms[0]||null)};
+const capOf=u=>{const t=G.teams[u];if(!t)return null;const ms=G.players.filter(p=>p.team===u&&p.pid);const on=ms.filter(p=>!p.off);return ms.find(p=>p.pid===t.cap&&!p.off)||on[0]||ms.find(p=>p.pid===t.cap)||ms[0]||null};
 function allowMap(){if(G.only)return [G.only,'one'];if(!TM()||!G.capMode)return [null,null];const m={};G.teams.forEach((t,u)=>{const c=capOf(u);if(c)m[c.pid]=c.name});return [Object.keys(m).length?m:null,'cap']}
-const liveQ=()=>cur&&cur.stage==='q'&&!cur.done&&!cur.shown?cur.k:null;
+const liveQ=()=>cur&&cur.stage==='q'&&!cur.done&&!cur.shown&&cur.who==null?cur.k:null;
 let lastQ=null;function syncQ(){if(liveQ()!==lastQ)pushState()}
 function pushState(){if(!FB.ref)return;lastQ=liveQ();const [only,why]=allowMap();const delays={};G.players.forEach(p=>{if(p.pid&&p.delay>0)delays[p.pid]=Math.round(p.delay*1000)});
   FB.ref.child('state').set({open:B.open,gen:B.gen,out:B.out,winner:B.winner||null,delays,teams:TM()?G.teams.map(t=>t.name):null,only,onlyWhy:why,q:lastQ,vote:G.vote||null}).catch(()=>{})}
@@ -458,7 +462,7 @@ document.addEventListener('click',e=>{
 });
 
 /* ---------- вопрос ---------- */
-let cur=null,tm=null,actx=null;
+let tm=null,actx=null;
 function tone(f,d){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+d)}catch(e){}}
 const beep=()=>tone(440,.6),ding=()=>tone(880,.25);
 /* ---------- таймеры: вопрос (tbar), финал (ftbar), переговоры и «Сцена» (st.end) — управляются с табло и пульта ---------- */
@@ -596,7 +600,13 @@ $('qbox').addEventListener('click',e=>{
     if(cur.mnp&&cur.who!=null){delete G.mnpUsed[uKey(cur.who)];G.mnpArm=cur.who}
     if(cur.one)G.one=cur.one.prev||{};
     delete G.used[cur.k];closeQ()}
+  if(cur)saveG();
 });
+/* табло перезагрузили посреди вопроса — открываем его снова */
+function restoreQ(){const c=G.cur;G.cur=null;const r=curR();if(!c||!c.k||G.phase!=='board'||!r||!c.k.startsWith(r.id+'-'))return;cur=c;
+  const o=cur.one;if(o&&o.anim&&o.anim.length){o.anim=[];o.spun=false;o.picks={}}
+  if(o&&o.spun){const only={};for(const u in o.picks){const p=G.players.find(x=>memKey(x)===o.picks[u]);if(p&&p.pid)only[p.pid]=p.name}G.only=Object.keys(only).length?only:{none:'—'}}
+  const sh=cur.shown;cur.shown=false;drawQ();QT=null;tickT();$('qov').classList.add('on');if(sh)reveal();if(cur.stage==='q')drawDyn();saveG();pushState()}
 /* «Перевыбрать сюрприз» — только с пульта ведущего */
 function surReroll(){if(!cur||cur.stage!=='sur'||!cur.sur||!['bomb','chest','dbl'].includes(cur.sur.t))return;const pp=U();
   for(const j in cur.d)if(pp[j])pp[j].score-=Math.round(cur.d[j]);cur.d={};cur.done=false;
@@ -626,7 +636,7 @@ function spin(us){const o=cur.one;o.spun=false;o.anim=[...us];G.only=null;pushSt
     setTimeout(step,delay)});
 }
 function drumDone(){const o=cur.one;o.spun=true;const only={};for(const u in o.picks){const p=G.players.find(x=>memKey(x)===o.picks[u]);if(p&&p.pid)only[p.pid]=p.name}
-  G.only=Object.keys(only).length?only:{none:'—'};pushState();ding();drawQ()}
+  G.only=Object.keys(only).length?only:{none:'—'};saveG();pushState();ding();drawQ()}
 
 /* ---------- голосования на телефонах (красная/синяя, звёзды, ответы финала) ---------- */
 let VD={},vRef=null;
@@ -793,7 +803,7 @@ function wireFinal(){const v=$('fmedia')?.querySelector('video[data-stop]');if(!
 function finAct(b){
   const f=G.fin,a=b.dataset.fin,pp=U();const order=f.order&&f.order.length===pp.length?f.order:finOrder();
   if(a==='stakes'){f.step='stakes';f.idx=0;f.stakes={};f.free={};f.res={};f.ans={};f.order=finOrder()}
-  else if(a==='allin'){const j=order[f.idx];$('fStake').value=pp[j].score;return}
+  else if(a==='allin'){const j=order[f.idx];$('fStake').value=pp[j].score;pultPush();return}
   else if(a==='stake'){const j=order[f.idx],sc=pp[j].score;
     if(sc<=0){f.stakes[j]=0}
     else{const v=parseInt($('fStake').value,10);if(!(v>=finMin(sc)&&v<=sc)){$('fErr').textContent=`Ставка от ${finMin(sc)} до ${sc}`;return}f.stakes[j]=v}
@@ -812,7 +822,7 @@ $('bReset').onclick=()=>{if(!rc){rc=setTimeout(()=>{rc=0;$('bReset').textContent
 
 /* ---------- игроки и команды ---------- */
 let pd;
-$('bPlayers').onclick=()=>{pd={players:clone(G.players),teams:clone(G.teams),teamMode:!!G.teamMode,surOn:G.surOn!==false,capMode:G.capMode!==false,timer:G.timer,ftimer:G.ftimer};drawP();$('pov').classList.add('on')};
+$('bPlayers').onclick=()=>{pd={removed:[],players:clone(G.players),teams:clone(G.teams),teamMode:!!G.teamMode,surOn:G.surOn!==false,capMode:G.capMode!==false,timer:G.timer,ftimer:G.ftimer};drawP();$('pov').classList.add('on')};
 function drawP(){const tm=pd.teamMode;
   $('pbox').innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px">Игроки${tm?' и команды':''}</h2>
   <label class="chk"><input type="checkbox" data-ptm ${tm?'checked':''}> Командный режим — у каждого свой телефон, очки идут команде</label>
@@ -836,11 +846,15 @@ $('pbox').addEventListener('change',e=>{const d=e.target.dataset;
   else if(d.tcap!=null){pd.teams[d.tcap].cap=e.target.value||undefined}
   else if(d.pt!=null){const v=e.target.value;pd.players[d.pt].team=v===''?undefined:+v;drawP()}});
 $('pbox').addEventListener('click',e=>{const d=e.target.dataset;
-  if(d.pdel!=null){const p=pd.players.splice(+d.pdel,1)[0];if(p.pid&&FB.ref)FB.ref.child('players/'+p.pid).remove();drawP()}
+  if(d.pdel!=null){const p=pd.players.splice(+d.pdel,1)[0];if(p.pid)pd.removed.push(p.pid);drawP()}
   else if(d.padd!=null){pd.players.push({name:'Игрок '+(pd.players.length+1),score:0,delay:0});drawP()}
   else if(d.tad!=null){pd.teams.push({name:'Команда '+(pd.teams.length+1),score:0});drawP()}
   else if(d.tdl!=null){const k=+d.tdl;if(e.target.textContent!=='Точно?'){e.target.textContent='Точно?';return}pd.teams.splice(k,1);pd.players.forEach(p=>{if(p.team===k)p.team=undefined;else if(p.team>k)p.team--});drawP()}
   else if(d.psave!=null){const modeCh=!!G.teamMode!==pd.teamMode||G.teams.length!==pd.teams.length;
+    const fix=k=>PIDMAP[k]||k;pd.players.forEach(p=>{if(p.pid)p.pid=fix(p.pid)});pd.teams.forEach(t=>{if(t.cap)t.cap=fix(t.cap)});const rm=pd.removed.map(fix);
+    /* кто вошёл с телефона, пока окно было открыто, — не теряем; «в сети / не в сети» берём свежее */
+    for(const p of G.players)if(p.pid&&!rm.includes(p.pid)){const q=pd.players.find(x=>x.pid===p.pid);if(q)q.off=p.off;else pd.players.push(p)}
+    if(FB.ref)rm.forEach(k=>FB.ref.child('players/'+k).remove().catch(()=>{}));
     G.players=pd.players.filter(p=>p.name.trim());G.teams=pd.teams.map(t=>({...t,name:t.name.trim()||'Команда'}));G.teamMode=pd.teamMode;G.surOn=pd.surOn;G.capMode=pd.capMode;G.timer=pd.timer;G.ftimer=pd.ftimer;
     if(modeCh){G.mnpArm=null;G.fin=null}saveG();pushState();
     if(FB.ref)G.players.forEach(p=>{if(p.pid)FB.ref.child('players/'+p.pid).update({name:p.name,team:p.team??null})});render();$('pov').classList.remove('on')}
@@ -939,7 +953,7 @@ function pultLink(){const c=G.fbcfg,mini={apiKey:c.apiKey,authDomain:c.authDomai
 function serCtrls(root){
   if(!root)return [];const groups=[];let last=null;
   root.querySelectorAll('button,input').forEach(el=>{
-    if(el.closest('.media')||el.closest('.nopult')||el.type==='file')return;
+    if(el.closest('.media')||el.closest('.nopult')||el.type==='file'||el.matches('.c[data-q]'))return;
     const pl=el.closest('.pl'),g=pl||el.parentElement;
     if(!last||last.el!==g){last={el:g,lbl:pl?(pl.querySelector('b')?.innerText||'').trim():'',items:[],cls:pl?pl.className:''};groups.push(last)}
     if(el.tagName==='INPUT')last.items.push({in:1,id:el.id,t:el.type,v:el.value,ph:el.placeholder||'',lbl:el.id&&root.querySelector(`label[for="${el.id}"]`)?.innerText||''});
@@ -959,7 +973,7 @@ function pultView(){
   if(qOn){const box=$('qbox'),md=box.querySelector('#qmedia audio,#qmedia video,#qans audio,#qans video');
     v.q={stage:cur.stage,head:lines(box,'.meta span').join(' · '),text:cur.hostQ?'Вопрос от ведущего — задайте свой вопрос вслух':cur.q.q||'',ans:cur.hostQ?'':cur.q.a||'',type:cur.q.type!=='normal'?TYPES[cur.q.type]:'',
       hasM:!!cur.q.m,media:md?md.tagName.toLowerCase():'',surre:cur.stage==='sur'&&!!cur.sur&&['bomb','chest','dbl'].includes(cur.sur.t),lines:lines(box,'.banner,.sub,.buzz,#qdyn>.lbl'),ctrls:serCtrls(box)}}
-  else if(G.phase==='final'||!r||roundDone(r)||isSpecial(r)){const m=$('main');v.main={lines:lines(m,'.panel h2,.panel>p,.panel .banner,.panel .kchip,.panel .task,.panel .q,.panel .ans,.panel li,#fErr'),ctrls:serCtrls(m),media:!!m.querySelector('audio,video'),extra:pultExtra(r)}}
+  else if(G.phase==='final'||!r||roundDone(r)||isSpecial(r)){const m=$('main');v.main={lines:lines(m,'.panel h2,.panel>p,.panel .banner,.panel .task,.panel .q,.panel .ans,.panel li,#fErr'),ctrls:serCtrls(m),media:!!m.querySelector('audio,video'),extra:pultExtra(r)}}
   if(G.surOn)v.surmap=rs.slice(0,3).map((x,idx)=>{const c=getSur(x,idx),pr=prices(x);return{n:x.name,topics:x.topics.map(t=>t.name),prices:pr,
     cells:Object.fromEntries(Object.entries(c).map(([k,s])=>[k,{t:s.t,v:s.v}])),used:x.topics.map((t,ti)=>pr.map((y,i)=>!!G.used[x.id+'-'+ti+'-'+i])),
     qs:x.topics.map(t=>pr.map((y,i)=>{const q=t.qs[i]||{};return (q.q||'').slice(0,90)+(q.a?' → '+q.a.slice(0,40):'')}))}});
@@ -1176,7 +1190,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){['pov','hov','kov',
   try{const p=await kvGet('pack');if(p&&Array.isArray(p.rounds))pack=p}catch(e){}
   await loadUrls().catch(()=>{});
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-  render();
+  render();restoreQ();
   if(!idb)alert2('Браузер не дал сохранить пакет — после перезагрузки он пропадёт. Сохраните его в файл.');
   fbConnect();
 })();
