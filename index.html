@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Своя игра — табло</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a1240;--cell:#1636a8;--cell2:#0f2780;--gold:#ffc83d;--ink:#f3f5ff;--mut:#9fb0ea;--red:#ff5d5d;--ok:#3ddc84;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#1b2e8f 0%,var(--bg) 60%) fixed;background-color:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 14px;background:rgba(255,255,255,.1);font-weight:500}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:14px max(4vw,12px) 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+h1{font:400 clamp(28px,6vw,44px)/1.05 "Russo One",sans-serif;margin:0;color:var(--gold);text-shadow:0 3px 0 #a3700a,0 8px 24px rgba(255,200,61,.25)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools .live{background:var(--ok);color:#03210f}
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.nav .rn{flex:1;text-align:center;font:400 clamp(18px,3.6vw,24px) "Russo One",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav button{min-width:44px;padding:0 12px}
+.status{color:var(--mut);font-size:13px;margin:10px 2px 0}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px}
+.sc{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sc b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc span{font:400 22px "Russo One",sans-serif;white-space:nowrap}
+.sc.lead{border-color:var(--gold)}
+.neg{color:var(--red)}
+.board{display:grid;gap:6px;padding:8px;background:#050a2a;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.5),inset 0 0 0 2px #26408f}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(5,minmax(0,1fr));gap:6px}
+.t,.c{border-radius:8px;min-height:64px;display:flex;align-items:center;justify-content:center;text-align:center}
+.t{background:var(--cell2);font-weight:700;font-size:clamp(13px,2.4vw,17px);line-height:1.15;padding:6px 8px;justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+.c{background:linear-gradient(180deg,var(--cell),var(--cell2));color:var(--gold);font:400 clamp(14px,3.4vw,30px) "Russo One",sans-serif;padding:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:transform .12s}
+.c:hover:not(:disabled){transform:scale(1.04)}
+.c:disabled{background:#0b1650;color:transparent;box-shadow:none;opacity:1}
+.c.empty{color:rgba(255,200,61,.35)}
+.panel{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,4vw,32px);text-align:center}
+.panel h2{font:400 clamp(24px,5vw,38px)/1.1 "Russo One",sans-serif;color:var(--gold);margin:0 0 10px}
+.panel p{color:var(--mut);margin:0 0 14px}
+@media(max-width:520px){.row{grid-template-columns:minmax(0,1.25fr) repeat(5,minmax(0,1fr));gap:4px}.board{padding:5px;gap:4px}.t,.c{min-height:54px}.t{padding:4px 5px}}
+.ov{position:fixed;inset:0;background:rgba(3,6,28,.88);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:12px;z-index:10}
+.ov.on{display:flex}
+.card{background:linear-gradient(180deg,#1a3cb8,#0d2178);border:2px solid #3c5ad0;border-radius:20px;width:min(880px,100%);max-height:calc(100vh - 24px);overflow:auto;padding:clamp(16px,4vw,34px);box-shadow:0 30px 80px rgba(0,0,0,.6);animation:pop .25s ease-out}
+@keyframes pop{from{transform:scale(.93);opacity:0}}
+.meta{display:flex;justify-content:space-between;gap:10px;color:var(--mut);font-weight:500}
+.meta .pr{color:var(--gold);font:400 24px "Russo One",sans-serif;white-space:nowrap}
+.q{font-size:clamp(21px,4.4vw,34px);line-height:1.25;font-weight:500;margin:14px 0;text-wrap:balance}
+.banner{font:400 clamp(30px,8vw,58px)/1.05 "Russo One",sans-serif;color:var(--gold);text-align:center;margin:14px 0 6px}
+.sub{text-align:center;color:var(--mut);margin:0 0 16px}
+.media{margin:10px 0 14px;text-align:center;position:relative}
+.media img,.media video{max-width:100%;max-height:52vh;border-radius:12px;background:#000}
+.media audio{width:100%}
+.next{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--gold);color:#1a1300;font:400 clamp(16px,3vw,22px) "Russo One",sans-serif;padding:8px 16px;border-radius:10px;white-space:nowrap}
+.media.stopped .next{display:block}
+.ans{background:rgba(0,0,0,.3);border-radius:12px;padding:14px 16px;font-size:clamp(18px,3.6vw,26px);color:var(--gold);font-weight:700;margin-bottom:14px}
+.big{background:var(--gold);color:#1a1300;font-weight:700;width:100%;min-height:52px;font-size:18px}
+.lbl{margin:6px 0 8px;color:var(--mut);font-size:14px}
+.pl{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px;gap:6px;align-items:center;margin-bottom:6px;border-radius:10px;padding:2px 4px}
+.pl b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl small{color:var(--mut);font-weight:400}
+.pl.win b{color:var(--ok)}.pl.lose b{color:var(--red)}
+.pl.first{background:rgba(255,200,61,.22);outline:2px solid var(--gold)}
+.y{background:var(--ok);color:#03210f;font-weight:700;font-size:20px;padding:0}
+.n{background:var(--red);color:#2a0000;font-weight:700;font-size:20px;padding:0}
+.row2{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.row2>*{flex:1 1 140px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.pick button.on{background:var(--gold);color:#1a1300}
+.timer{height:8px;border-radius:4px;background:rgba(0,0,0,.35);overflow:hidden;margin:4px 0 12px}
+.timer i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:left}
+.tline{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:14px}
+.tline button{min-height:36px;font-size:14px}
+.inp{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:18px}
+.buzz{background:rgba(0,0,0,.28);border-radius:12px;padding:10px 12px;margin:8px 0 10px;text-align:center;font-weight:700}
+.buzz.go{color:var(--ok)}.buzz.first{color:var(--gold);font:400 clamp(20px,4vw,30px) "Russo One",sans-serif}
+.sheet{align-items:stretch;padding:0}
+.sheet .card{width:100%;max-width:980px;height:100%;max-height:none;border-radius:0;margin:0 auto;padding:0;display:flex;flex-direction:column;animation:none}
+.shead{padding:12px max(3vw,12px);border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;flex:none}
+.shead button{flex:none}
+.shead button.on{background:var(--gold);color:#1a1300}
+.sbody{flex:1;overflow:auto;padding:14px max(3vw,12px) 24px}
+.sfoot{flex:none;padding:10px max(3vw,12px);border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+.sfoot>*{flex:1 1 110px}
+.ed label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+.ed input,.ed textarea,.ed select{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px}
+.ed textarea{min-height:60px;resize:vertical}
+.ed details{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;background:rgba(0,0,0,.15)}
+.ed summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:8px}
+.ed summary::after{content:"▾";color:var(--mut)}
+.ed details[open] summary::after{content:"▴"}
+.ed .inner{padding:0 14px 14px}
+.qe{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.qe h4{margin:0;color:var(--gold);font:400 18px "Russo One",sans-serif}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.mrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.mrow button{min-height:40px;font-size:14px}
+.chip{font-size:13px;background:rgba(255,200,61,.15);color:var(--gold);border-radius:8px;padding:6px 10px}
+.thumb{max-height:70px;max-width:120px;border-radius:6px}
+.vprev{width:100%;max-width:420px;border-radius:8px;background:#000;margin-top:8px;display:block}
+.stoprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.stoprow input{width:110px!important}
+.del{background:rgba(255,93,93,.22)}
+.note{color:var(--mut);font-size:14px;margin:6px 0}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 96px 80px 44px;gap:6px;margin-bottom:6px;align-items:center}
+.prow button{padding:0}
+.phone{font-size:12px;color:var(--ok)}
+.qr{background:#fff;padding:12px;border-radius:12px;width:max-content;margin:10px auto}
+.code{font:400 clamp(36px,9vw,64px)/1 "Russo One",sans-serif;color:var(--gold);text-align:center;letter-spacing:.08em}
+.link{word-break:break-all;font-size:13px;color:var(--mut);text-align:center}
+@media(max-width:520px){.two{grid-template-columns:1fr}.prow{grid-template-columns:minmax(0,1fr) 80px 64px 44px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Своя игра</h1>
+  <div class="tools">
+    <button id="bPhones">Телефоны</button>
+    <button id="bEdit">Редактор</button>
+    <button id="bPlayers">Игроки</button>
+    <button id="bReset">Новая игра</button>
+  </div>
+</header>
+<div class="nav" id="nav"></div>
+<div class="scores" id="scores"></div>
+<div id="main"></div>
+<p class="status" id="status">Загрузка…</p>
+</div>
+
+<div class="ov" id="qov" role="dialog" aria-modal="true"><div class="card" id="qbox"></div></div>
+<div class="ov sheet" id="eov" role="dialog" aria-modal="true"><div class="card ed">
+  <div class="shead" id="etabs"></div><div class="sbody" id="ebody"></div><div class="sfoot" id="efoot"></div>
+</div></div>
+<div class="ov" id="pov" role="dialog" aria-modal="true"><div class="card ed" id="pbox"></div></div>
+<div class="ov" id="hov" role="dialog" aria-modal="true"><div class="card ed" id="hbox"></div></div>
+<input type="file" id="file" accept="image/*,audio/*,video/*" hidden>
+<input type="file" id="zfile" accept=".zip,application/zip" hidden>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o??null));
+const TYPES={normal:'Обычный',cat:'Кот в мешке',auction:'Аукцион'};
+const LG='svoyak-game-v2';
+const FBV='10.12.2',FBAPP=`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`,FBDB=`https://www.gstatic.com/firebasejs/${FBV}/firebase-database-compat.js`;
+const QRJS='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',ZIPJS='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const loaded={};function loadJS(src){return loaded[src]||(loaded[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete loaded[src];no(new Error('Не удалось загрузить '+src))};document.head.appendChild(s)}))}
+
+/* ---------- хранилище: IndexedDB ---------- */
+let idb=null,mem={kv:{},media:{}};
+function idbOpen(){return new Promise(ok=>{try{const r=indexedDB.open('svoyak',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('media')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch(e){ok(null)}})}
+function tx(store,mode,fn){
+  if(!idb){const s=mem[store];const r=fn({get:k=>({result:s[k]}),put:(v,k)=>{s[k]=v},delete:k=>{delete s[k]}});return Promise.resolve(r&&r.result)}
+  return new Promise((ok,no)=>{const t=idb.transaction(store,mode);const r=fn(t.objectStore(store));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)})}
+const kvGet=k=>tx('kv','readonly',s=>s.get(k)),kvSet=(k,v)=>tx('kv','readwrite',s=>s.put(v,k));
+const mGet=k=>tx('media','readonly',s=>s.get(k)),mSet=(k,b)=>tx('media','readwrite',s=>s.put(b,k)),mDel=k=>tx('media','readwrite',s=>s.delete(k));
+
+let pack={rounds:[],final:null};
+const urls=new Map();
+async function savePack(){try{await kvSet('pack',clone(pack))}catch(e){alert2('Не удалось сохранить: '+(e&&e.message||'память браузера заполнена'))}}
+function allMedia(p){const out=[];const add=m=>{if(m&&m.mid)out.push(m)};for(const r of p.rounds||[])for(const t of r.topics)for(const q of t.qs){add(q.m);add(q.am)}if(p.final){add(p.final.m);add(p.final.am)}return out}
+async function loadUrls(){for(const m of allMedia(pack)){if(urls.has(m.mid))continue;const b=await mGet(m.mid);if(b)urls.set(m.mid,URL.createObjectURL(b))}}
+
+/* ---------- игра ---------- */
+let G=ls.get(LG)||{};
+G={players:[{name:'Игрок 1',score:0},{name:'Игрок 2',score:0},{name:'Игрок 3',score:0}],used:{},ri:0,phase:'board',timer:20,ftimer:40,fin:null,fbcfg:null,room:null,...G};
+const saveG=()=>{ls.set(LG,G);pushScores()};
+const rounds=()=>[...pack.rounds].sort((a,b)=>(a.order||0)-(b.order||0));
+const curR=()=>rounds()[G.ri];
+const price=(r,i)=>(r.step||100)*(i+1);
+const emptyQ=()=>({q:'',a:'',type:'normal',m:null,am:null});
+const blankRound=n=>({id:'r'+Date.now().toString(36),order:Date.now(),name:'Раунд '+n,step:100*n,topics:[{name:'Тема 1',qs:[0,1,2,3,4].map(emptyQ)}]});
+
+/* ---------- медиа ---------- */
+const kindOf=t=>/^image\//.test(t)?'image':/^audio\//.test(t)?'audio':/^video\//.test(t)?'video':null;
+const srcOf=m=>m?(m.mid?urls.get(m.mid)||'':''):'';
+function mediaHTML(m,opt={}){
+  const s=srcOf(m);if(!s)return '';
+  if(m.kind==='image')return `<div class="media"><img src="${esc(s)}" alt=""></div>`;
+  if(m.kind==='audio')return `<div class="media"><audio controls preload="auto" src="${esc(s)}"></audio></div>`;
+  if(m.kind==='video'){const st=opt.stop&&m.stop>0?` data-stop="${+m.stop}"`:'';return `<div class="media"><span class="next">Что будет дальше?</span><video controls playsinline preload="auto" src="${esc(s)}"${st}></video></div>`}
+  return '';
+}
+async function upload(file){
+  const kind=kindOf(file.type);if(!kind)throw new Error('Нужна картинка, звук или видео');
+  const mid='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  await mSet(mid,file);urls.set(mid,URL.createObjectURL(file));
+  return {mid,kind,type:file.type,name:file.name};
+}
+function wireStop(v,onStop){
+  const stop=+v.dataset.stop;if(!stop)return;
+  v.addEventListener('timeupdate',()=>{if(!v._free&&v.currentTime>=stop){v.pause();v.currentTime=stop;v.closest('.media').classList.add('stopped');v._stopped=true;onStop&&onStop()}});
+  v.addEventListener('play',()=>{if(!v._free&&v._stopped){v._stopped=false;v.currentTime=0;v.closest('.media').classList.remove('stopped')}});
+}
+function continueVideo(v){if(!v)return;v._free=true;v.closest('.media')?.classList.remove('stopped');const go=()=>{if(v.dataset.stop&&v.currentTime<+v.dataset.stop-.3)v.currentTime=+v.dataset.stop;v.play().catch(()=>{})};v.readyState>=1?go():v.addEventListener('loadedmetadata',go,{once:true})}
+
+/* ---------- онлайн-кнопки (Firebase) ---------- */
+const FB={db:null,ref:null,on:false,err:''};
+let B={open:false,gen:0,out:{},winner:null},lastScores='';
+async function fbConnect(){
+  const cfg=G.fbcfg;if(!cfg||!cfg.databaseURL)return;
+  try{
+    await loadJS(FBAPP);await loadJS(FBDB);
+    const app=firebase.apps.length?firebase.app():firebase.initializeApp(cfg);
+    FB.db=firebase.database(app);
+    if(!G.room){G.room=String(1000+Math.floor(Math.random()*9000));saveG()}
+    if(FB.ref){FB.ref.off()}
+    FB.ref=FB.db.ref('rooms/'+G.room);
+    FB.ref.child('host').set({at:firebase.database.ServerValue.TIMESTAMP});
+    FB.ref.child('players').on('value',s=>syncPlayers(s.val()||{}));
+    FB.ref.child('state/winner').on('value',s=>{const w=s.val();if(JSON.stringify(w)===JSON.stringify(B.winner))return;B.winner=w;onWinner()});
+    FB.db.ref('.info/connected').on('value',s=>{FB.on=!!s.val();FB.err='';render();if($('hov').classList.contains('on'))drawPhones()});
+    lastScores='';pushState();pushScores();
+  }catch(e){FB.err=e.message||'Ошибка подключения';render()}
+}
+function syncPlayers(obj){
+  let ch=false;
+  for(const pid in obj){if(!obj[pid]||!obj[pid].name)continue;const n=String(obj[pid].name).slice(0,24);const p=G.players.find(x=>x.pid===pid);
+    if(!p){G.players=G.players.filter(x=>x.pid||x.score||!/^Игрок \d+$/.test(x.name));G.players.push({name:n,score:0,pid,delay:0});ch=true}else if(p.name!==n){p.name=n;ch=true}}
+  if(ch){saveG();renderScores();if(cur&&cur.stage==='q')drawDyn();if($('hov').classList.contains('on'))drawPhones();pushState()}
+}
+function pushState(){if(!FB.ref)return;const delays={};G.players.forEach(p=>{if(p.pid&&p.delay>0)delays[p.pid]=Math.round(p.delay*1000)});
+  FB.ref.child('state').set({open:B.open,gen:B.gen,out:B.out,winner:B.winner||null,delays}).catch(()=>{})}
+function pushScores(){if(!FB.ref)return;const m={};G.players.forEach(p=>{if(p.pid)m[p.pid]=p.score});const s=JSON.stringify(m);if(s===lastScores)return;lastScores=s;FB.ref.child('scores').set(m).catch(()=>{})}
+function openBuzz(){if(!FB.ref||B.open&&!B.winner)return;B.open=true;B.gen++;B.winner=null;pushState();if(cur){drawDyn();startTimer(G.timer)}}
+function closeBuzz(){if(!B.open&&!B.winner&&!Object.keys(B.out).length)return;B={open:false,gen:B.gen,out:{},winner:null};pushState()}
+function onWinner(){
+  if(!cur||cur.stage!=='q')return;
+  if(B.winner){$('qbox').querySelectorAll('audio,video').forEach(x=>x.pause());clearTimeout(tm);ding()}
+  drawDyn();
+}
+const fbLive=()=>!!(FB.ref&&FB.on);
+
+/* ---------- отрисовка ---------- */
+function renderScores(){
+  const max=Math.max(...G.players.map(p=>p.score));
+  $('scores').innerHTML=G.players.map(p=>`<div class="sc${p.score===max&&max>0?' lead':''}"><b>${esc(p.name)}</b><span class="${p.score<0?'neg':''}">${p.score}</span></div>`).join('');
+}
+function renderNav(){
+  const rs=rounds(),n=rs.length,label=G.phase==='final'?'Финал':(rs[G.ri]?esc(rs[G.ri].name):'—');
+  $('nav').innerHTML=`<button id="nPrev" aria-label="Предыдущий" ${G.phase==='board'&&G.ri<=0?'disabled':''}>‹</button><div class="rn">${label}</div><button id="nNext" aria-label="Следующий" ${G.phase==='final'?'disabled':''}>${G.ri>=n-1?'Финал ›':'›'}</button>`;
+}
+const roundDone=r=>r.topics.every((t,ti)=>t.qs.every((q,i)=>G.used[r.id+'-'+ti+'-'+i]));
+function renderMain(){
+  const m=$('main'),rs=rounds();
+  if(G.phase==='final'){m.innerHTML=finalHTML();wireFinal();return}
+  if(!rs.length){m.innerHTML=`<div class="panel"><h2>Пакет пуст</h2><p>Добавьте раунды, темы и вопросы в редакторе, загрузите пакет из файла или пример.</p><div class="row2"><button class="big" data-act="edit">Открыть редактор</button><button data-act="sample">Загрузить пример</button><button data-act="import">Загрузить из файла</button></div></div>`;return}
+  if(G.ri>=rs.length)G.ri=rs.length-1;
+  const r=rs[G.ri];
+  m.innerHTML=`<div class="board">${r.topics.map((t,ti)=>`<div class="row"><div class="t">${esc(t.name)}</div>${t.qs.map((q,i)=>{const u=G.used[r.id+'-'+ti+'-'+i];return `<button class="c${q.q||q.m?'':' empty'}" data-q="${ti}-${i}" ${u?'disabled aria-label="сыграно"':''}>${price(r,i)}</button>`}).join('')}</div>`).join('')}</div>`
+   +(roundDone(r)?`<div class="panel" style="margin-top:12px"><h2>Раунд окончен</h2><div class="row2"><button class="big" data-act="next">${G.ri>=rs.length-1?'К финалу':'Следующий раунд'}</button></div></div>`:'');
+}
+function render(){renderNav();renderScores();renderMain();
+  $('bPhones').classList.toggle('live',fbLive());
+  $('status').textContent=(FB.err?'Телефоны: '+FB.err+'. ':fbLive()?`Телефоны подключены · комната ${G.room}. `:G.fbcfg?'Подключаю телефоны… ':'')+'Пакет и файлы хранятся в этом браузере — чтобы перенести на другое устройство, сохраните пакет в файл в редакторе.'}
+
+/* ---------- навигация ---------- */
+function goNext(){if(G.phase==='final')return;if(G.ri<rounds().length-1)G.ri++;else{G.phase='final';if(!G.fin)G.fin={step:'intro',idx:0,stakes:{},res:{},applied:false}}saveG();render()}
+function goPrev(){if(G.phase==='final'){G.phase='board';G.ri=Math.max(0,rounds().length-1)}else if(G.ri>0)G.ri--;saveG();render()}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;const a=t.dataset.act;
+  if(t.id==='nNext'||a==='next')goNext();
+  else if(t.id==='nPrev')goPrev();
+  else if(a==='edit')openEditor();
+  else if(a==='sample')loadSample(t);
+  else if(a==='import'){$('zfile').value='';$('zfile').click()}
+  else if(t.dataset.fin)finAct(t);
+  else if(t.id==='bAgain')newGame();
+});
+
+/* ---------- вопрос ---------- */
+let cur=null,tm=null,actx=null;
+function tone(f,d){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+d)}catch(e){}}
+const beep=()=>tone(440,.6),ding=()=>tone(880,.25);
+function startTimer(sec,id='tbar'){
+  clearTimeout(tm);const bar=$(id);if(!sec||!bar)return;
+  bar.style.transition='none';bar.style.transform='scaleX(1)';void bar.offsetWidth;
+  bar.style.transition=`transform ${sec}s linear`;bar.style.transform='scaleX(0)';
+  tm=setTimeout(beep,sec*1000);try{actx=actx||new AudioContext()}catch(e){}
+}
+$('main').addEventListener('click',e=>{
+  const b=e.target.closest('.c');if(!b||b.disabled)return;
+  const r=curR(),[ti,i]=b.dataset.q.split('-').map(Number),q={...emptyQ(),...r.topics[ti].qs[i]};
+  cur={k:r.id+'-'+ti+'-'+i,topic:r.topics[ti].name,price:price(r,i),q,who:null,stake:null,d:{},done:false,shown:false,stage:q.type==='cat'?'cat':q.type==='auction'?'auc':'q'};
+  G.used[cur.k]=1;saveG();renderMain();closeBuzz();
+  drawQ();$('qov').classList.add('on');
+});
+const value=()=>cur.stake??cur.price;
+function drawQ(){
+  const box=$('qbox'),q=cur.q,pp=G.players;
+  const head=`<div class="meta"><span>${esc(cur.topic)}</span><span class="pr">${value()}</span></div>`;
+  if(cur.stage==='cat'){box.innerHTML=head+`<div class="banner">Кот в мешке</div><p class="sub">Тема: ${esc(cur.topic)} · ${cur.price}. Игрок отдаёт вопрос другому.</p><p class="lbl">Кому достаётся вопрос?</p><div class="pick">${pp.map((p,j)=>`<button data-to="${j}">${esc(p.name)}</button>`).join('')}</div><div class="row2"><button data-undo>Отменить вопрос</button></div>`;return}
+  if(cur.stage==='auc'){box.innerHTML=head+`<div class="banner">Аукцион</div><p class="sub">Игроки торгуются. Кто выиграл торги и сколько поставил?</p><div class="pick">${pp.map((p,j)=>`<button data-ap="${j}" class="${cur.who===j?'on':''}">${esc(p.name)} · ${p.score}</button>`).join('')}</div><label class="lbl" for="aStake">Ставка (не меньше ${cur.price})</label><input class="inp" id="aStake" type="number" inputmode="numeric" value="${cur.price}"><div class="row2"><button class="big" data-ago>Играть</button></div><div class="row2"><button data-undo>Отменить вопрос</button></div>`;return}
+  box.innerHTML=head+`<div class="q">${esc(q.q)||(q.m?'':'<span style="color:var(--mut)">(текст вопроса не задан)</span>')}</div><div id="qmedia">${mediaHTML(q.m,{stop:true})}</div>
+   ${G.timer?`<div class="tline"><span>Таймер ${G.timer} с</span><button data-tstart>Запустить</button></div><div class="timer"><i id="tbar"></i></div>`:''}
+   <div id="qans"><button class="big" data-show>Показать ответ</button></div><div id="qdyn"></div>`;
+  const md=$('qmedia').querySelector('audio,video');
+  if(md){const v=md.matches('video[data-stop]')?md:null;
+    if(v)wireStop(v,()=>{if(fbLive()&&cur.who==null)openBuzz();else startTimer(G.timer)});
+    else md.addEventListener('ended',()=>{if(fbLive()&&cur.who==null)openBuzz();else startTimer(G.timer)});}
+  drawDyn();
+  if(G.timer&&!q.m&&!fbLive())startTimer(G.timer);
+}
+function drawDyn(){
+  const el=$('qdyn');if(!el||!cur)return;const pp=G.players,solo=cur.who!=null;
+  let bz='';
+  if(fbLive()&&!solo&&!cur.done&&!cur.shown){
+    const w=B.winner&&pp.findIndex(p=>p.pid===B.winner.pid);
+    bz=B.winner?`<div class="buzz first">Первым нажал: ${esc(B.winner.name||pp[w]?.name||'?')}</div>`
+      :B.open?`<div class="buzz go">Кнопки открыты — ждём нажатия…</div>`
+      :`<button class="big" data-bopen style="margin:8px 0 10px;background:var(--ok);color:#03210f">Открыть кнопки игроков</button>`;
+  }
+  const list=(solo?[cur.who]:pp.map((p,j)=>j)).map(j=>{const d=cur.d[j],first=B.winner&&pp[j].pid===B.winner.pid&&!cur.done;
+    return `<div class="pl${d>0?' win':d<0?' lose':''}${first?' first':''}"><b>${esc(pp[j].name)} <small>${pp[j].score}</small></b><button class="y" data-y="${j}" aria-label="Верно" ${cur.done||d?'disabled':''}>✓</button><button class="n" data-n="${j}" aria-label="Неверно" ${cur.done||d?'disabled':''}>✕</button></div>`}).join('');
+  el.innerHTML=bz+`<p class="lbl">${solo?'Отвечает '+esc(pp[cur.who].name)+' · '+value():'Верно — плюс, неверно — минус'}</p>${list}<div class="row2"><button class="big" data-close>К табло</button><button data-undo>Отменить вопрос</button></div>`;
+}
+function reveal(){
+  if(cur.shown)return;cur.shown=true;clearTimeout(tm);closeBuzz();
+  $('qans').innerHTML=`<div class="ans">${esc(cur.q.a)||'—'}</div>${mediaHTML(cur.q.am)}`;
+  continueVideo($('qmedia').querySelector('video[data-stop]'));
+}
+$('qbox').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.to!=null){cur.who=+d.to;cur.stage='q';drawQ()}
+  else if(d.ap!=null){cur.who=+d.ap;const v=$('aStake').value;drawQ();$('aStake').value=v}
+  else if(d.ago!=null){if(cur.who==null)return;cur.stake=Math.max(cur.price,parseInt($('aStake').value,10)||cur.price);cur.stage='q';drawQ()}
+  else if(d.tstart!=null)startTimer(G.timer);
+  else if(d.bopen!=null)openBuzz();
+  else if(d.show!=null){reveal();drawDyn()}
+  else if(d.y!=null){const j=+d.y;cur.d[j]=value();G.players[j].score+=value();cur.done=true;closeBuzz();saveG();renderScores();reveal();drawDyn()}
+  else if(d.n!=null){const j=+d.n,p=G.players[j];cur.d[j]=-value();p.score-=value();
+    if(cur.who!=null){cur.done=true;reveal()}
+    else if(fbLive()&&p.pid){B.out={...B.out,[p.pid]:true};if(B.winner&&B.winner.pid===p.pid)B.winner=null;if(B.open)pushState()}
+    saveG();renderScores();drawDyn()}
+  else if(d.close!=null)closeQ();
+  else if(d.undo!=null){for(const j in cur.d)G.players[j].score-=cur.d[j];delete G.used[cur.k];closeQ()}
+});
+function closeQ(){clearTimeout(tm);$('qbox').querySelectorAll('audio,video').forEach(x=>x.pause());$('qbox').innerHTML='';$('qov').classList.remove('on');cur=null;closeBuzz();saveG();render()}
+
+/* ---------- финал ---------- */
+const finP=()=>G.players.map((p,j)=>j).filter(j=>G.players[j].score>0);
+function finalHTML(){
+  const F=pack.final,f=G.fin||(G.fin={step:'intro',idx:0,stakes:{},res:{},applied:false});
+  if(!F||!F.q&&!F.m)return `<div class="panel"><h2>Финал</h2><p>Финальный вопрос ещё не задан.</p><div class="row2"><button class="big" data-act="edit">Открыть редактор</button></div></div>`;
+  const P=finP(),pp=G.players;
+  if(!P.length&&f.step!=='done')return `<div class="panel"><h2>Финал</h2><p>В финале играют только участники с положительным счётом — таких нет.</p></div>`;
+  if(f.step==='intro')return `<div class="panel"><h2>Финал</h2><p>Тема</p><div class="banner" style="margin-top:0">${esc(F.topic)||'—'}</div><p>Играют: ${P.map(j=>esc(pp[j].name)+' ('+pp[j].score+')').join(', ')}</p><p>Каждый тайно ставит от 1 до своего счёта.</p><div class="row2"><button class="big" data-fin="stakes">Делать ставки</button></div></div>`;
+  if(f.step==='stakes'){const j=P[f.idx];return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Остальные не смотрят. От 1 до ${pp[j].score}.</p><input class="inp" id="fStake" type="password" inputmode="numeric" autocomplete="off" placeholder="Ставка" style="max-width:320px;text-align:center"><p id="fErr" class="neg" style="margin-top:8px"></p><div class="row2"><button class="big" data-fin="stake">Принять ставку (${f.idx+1} из ${P.length})</button></div></div>`}
+  if(f.step==='q')return `<div class="panel"><p>${esc(F.topic)}</p><div class="q">${esc(F.q)}</div><div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>${G.ftimer?`<div class="tline" style="justify-content:center"><span>${G.ftimer} с на ответ</span><button data-fin="tim">Запустить</button></div><div class="timer"><i id="ftbar"></i></div>`:''}<p>Игроки пишут ответы на бумаге.</p><div class="row2"><button class="big" data-fin="reveal">Показать правильный ответ</button></div></div>`;
+  if(f.step==='judge')return `<div class="panel"><p>Правильный ответ</p><div class="ans">${esc(F.a)||'—'}</div>${F.m&&F.m.kind==='video'&&F.m.stop>0?`<div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>`:''}${mediaHTML(F.am)}<p>Отметьте, кто ответил верно</p><div style="text-align:left;max-width:480px;margin:0 auto">${P.map(j=>{const r=f.res[j];return `<div class="pl${r===true?' win':r===false?' lose':''}"><b>${esc(pp[j].name)}</b><button class="y" data-fin="ok" data-j="${j}">✓</button><button class="n" data-fin="bad" data-j="${j}">✕</button></div>`}).join('')}</div><div class="row2"><button class="big" data-fin="apply" ${P.every(j=>f.res[j]!=null)?'':'disabled'}>Открыть ставки</button></div></div>`;
+  const R=[...pp].sort((a,b)=>b.score-a.score);
+  return `<div class="panel"><p>Победитель</p><div class="banner" style="margin-top:0">${esc(R[0].name)}</div><p>${R[0].score} очков</p><div style="text-align:left;max-width:480px;margin:0 auto">${Object.keys(f.stakes).map(j=>`<div class="pl ${f.res[j]?'win':'lose'}" style="grid-template-columns:1fr auto"><b>${esc(pp[j]?.name)}</b><span>${f.res[j]?'+':'−'}${f.stakes[j]}</span></div>`).join('')}</div><ol style="text-align:left;max-width:480px;margin:14px auto">${R.map(p=>`<li>${esc(p.name)} — ${p.score}</li>`).join('')}</ol><div class="row2"><button class="big" id="bAgain">Новая игра</button></div></div>`;
+}
+let finResume=false;
+function wireFinal(){const v=$('fmedia')?.querySelector('video[data-stop]');if(!v)return;
+  if(G.fin.step==='judge'){if(finResume){finResume=false;continueVideo(v)}else v._free=true}
+  else wireStop(v,()=>startTimer(G.ftimer,'ftbar'))}
+function finAct(b){
+  const f=G.fin,P=finP(),a=b.dataset.fin;
+  if(a==='stakes'){f.step='stakes';f.idx=0;f.stakes={}}
+  else if(a==='stake'){const j=P[f.idx],v=parseInt($('fStake').value,10);
+    if(!(v>=1&&v<=G.players[j].score)){$('fErr').textContent='Ставка от 1 до '+G.players[j].score;return}
+    f.stakes[j]=v;f.idx++;if(f.idx>=P.length)f.step='q'}
+  else if(a==='tim'){startTimer(G.ftimer,'ftbar');return}
+  else if(a==='reveal'){clearTimeout(tm);f.step='judge';finResume=true}
+  else if(a==='ok'||a==='bad'){f.res[b.dataset.j]=a==='ok';const row=b.closest('.pl');row.classList.toggle('win',a==='ok');row.classList.toggle('lose',a==='bad');
+    const ap=$('main').querySelector('[data-fin="apply"]');if(ap)ap.disabled=!P.every(j=>f.res[j]!=null);saveG();return}
+  else if(a==='apply'&&!f.applied){for(const j in f.stakes)G.players[j].score+=f.res[j]?f.stakes[j]:-f.stakes[j];f.applied=true;f.step='done'}
+  saveG();render();
+}
+
+/* ---------- новая игра ---------- */
+function newGame(){G.used={};G.ri=0;G.phase='board';G.fin=null;G.players.forEach(p=>p.score=0);closeBuzz();saveG();render()}
+let rc=0;
+$('bReset').onclick=()=>{if(!rc){rc=setTimeout(()=>{rc=0;$('bReset').textContent='Новая игра'},3000);$('bReset').textContent='Точно? Очки обнулятся';return}clearTimeout(rc);rc=0;$('bReset').textContent='Новая игра';newGame()};
+
+/* ---------- игроки ---------- */
+let pd;
+$('bPlayers').onclick=()=>{pd={players:clone(G.players),timer:G.timer,ftimer:G.ftimer};drawP();$('pov').classList.add('on')};
+function drawP(){$('pbox').innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px">Игроки</h2><p class="note">Имя, очки и фора. «Ждать, с» — на сколько секунд позже других у игрока загорается кнопка на телефоне: так можно помочь тем, кто не успевает.</p>
+  <div class="prow note" style="margin:8px 0 2px"><span>Имя</span><span>Очки</span><span>Ждать, с</span><span></span></div>
+  ${pd.players.map((p,j)=>`<div class="prow"><div><input data-pn="${j}" value="${esc(p.name)}" aria-label="Имя">${p.pid?'<span class="phone">с телефона</span>':''}</div><input data-ps="${j}" type="number" inputmode="numeric" value="${p.score}" aria-label="Очки"><input data-pdl="${j}" type="number" inputmode="decimal" step="0.5" min="0" value="${p.delay||0}" aria-label="Задержка" ${p.pid?'':'disabled title="Только для игроков с телефоном"'}><button class="del" data-pdel="${j}" aria-label="Удалить">✕</button></div>`).join('')}
+  <div class="row2"><button data-padd>+ Игрок без телефона</button></div>
+  <div class="two"><div><label>Таймер вопроса, с (0 — без)</label><input data-tm="timer" type="number" inputmode="numeric" value="${pd.timer}"></div><div><label>Таймер финала, с</label><input data-tm="ftimer" type="number" inputmode="numeric" value="${pd.ftimer}"></div></div>
+  <div class="row2"><button class="big" data-psave>Сохранить</button><button data-pcancel>Отмена</button></div>`}
+$('pbox').addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value;if(d.pn)pd.players[d.pn].name=v;if(d.ps)pd.players[d.ps].score=parseInt(v,10)||0;if(d.pdl)pd.players[d.pdl].delay=Math.max(0,Math.min(10,parseFloat(v)||0));if(d.tm)pd[d.tm]=Math.max(0,parseInt(v,10)||0)});
+$('pbox').addEventListener('click',e=>{const d=e.target.dataset;
+  if(d.pdel!=null){const p=pd.players.splice(+d.pdel,1)[0];if(p.pid&&FB.ref)FB.ref.child('players/'+p.pid).remove();drawP()}
+  else if(d.padd!=null){pd.players.push({name:'Игрок '+(pd.players.length+1),score:0,delay:0});drawP()}
+  else if(d.psave!=null){G.players=pd.players.filter(p=>p.name.trim());G.timer=pd.timer;G.ftimer=pd.ftimer;saveG();pushState();if(FB.ref)G.players.forEach(p=>{if(p.pid)FB.ref.child('players/'+p.pid+'/name').set(p.name)});render();$('pov').classList.remove('on')}
+  else if(d.pcancel!=null)$('pov').classList.remove('on')});
+
+/* ---------- телефоны ---------- */
+function parseCfg(t,url){const o={};for(const k of['apiKey','authDomain','databaseURL','projectId','storageBucket','messagingSenderId','appId']){const m=t.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(m)o[k]=m[1]}if(url)o.databaseURL=url.trim().replace(/\/$/,'');return o.apiKey&&o.databaseURL?o:null}
+function playerLink(){const c=G.fbcfg,mini={apiKey:c.apiKey,authDomain:c.authDomain,databaseURL:c.databaseURL,projectId:c.projectId,appId:c.appId};
+  const u=new URL('player.html',location.href);u.searchParams.set('r',G.room);u.searchParams.set('c',btoa(unescape(encodeURIComponent(JSON.stringify(mini)))));return u.href}
+$('bPhones').onclick=()=>{drawPhones();$('hov').classList.add('on')};
+async function drawPhones(){
+  const h=$('hbox'),c=G.fbcfg;
+  if(!c||FB.err){h.innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px">Кнопки на телефонах</h2><p class="note">Вставьте настройки своего бесплатного проекта Firebase — один раз. Как их получить, написано в инструкции.</p>${FB.err?`<p class="neg">${esc(FB.err)}</p>`:''}
+    <label>Настройки Firebase (блок firebaseConfig целиком)</label><textarea id="cfgT" style="min-height:140px" placeholder="const firebaseConfig = { apiKey: ... }">${c?esc(JSON.stringify(c,null,1)):''}</textarea>
+    <label>Адрес базы Realtime Database (если его нет в блоке выше)</label><input id="cfgU" placeholder="https://имя-проекта-default-rtdb.europe-west1.firebasedatabase.app" value="${esc(c?.databaseURL||'')}">
+    <p id="cfgE" class="neg"></p><div class="row2"><button class="big" data-hsave>Подключить</button><button data-hclose>Закрыть</button></div>`;return}
+  const link=playerLink();
+  h.innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px;text-align:center">Подключите телефоны</h2><p class="note" style="text-align:center">${fbLive()?'Наведите камеру на код или откройте ссылку.':'Подключаюсь к базе…'}</p><div class="qr" id="qr"></div><div class="code">${esc(G.room)}</div><p class="link">${esc(link)}</p>
+   <div class="row2"><button data-hcopy>Скопировать ссылку</button><button data-hnew>Новая комната</button></div>
+   <p class="lbl">В игре: ${G.players.filter(p=>p.pid).map(p=>esc(p.name)).join(', ')||'пока никого'}</p>
+   <div class="row2"><button class="big" data-hclose>Готово</button><button data-hreset>Другие настройки Firebase</button></div>`;
+  try{await loadJS(QRJS);const q=$('qr');if(q){q.innerHTML='';new QRCode(q,{text:link,width:220,height:220,correctLevel:QRCode.CorrectLevel.L})}}catch(e){$('qr')?.remove()}
+}
+$('hbox').addEventListener('click',async e=>{const d=e.target.dataset;
+  if(d.hclose!=null)$('hov').classList.remove('on');
+  else if(d.hsave!=null){const cfg=parseCfg($('cfgT').value,$('cfgU').value);if(!cfg){$('cfgE').textContent='Не нашёл apiKey и адрес базы — проверьте, что вставили блок целиком и адрес Realtime Database.';return}
+    G.fbcfg=cfg;FB.err='';saveG();e.target.textContent='Подключаю…';await fbConnect();drawPhones()}
+  else if(d.hcopy!=null){try{await navigator.clipboard.writeText(playerLink());e.target.textContent='Скопировано'}catch(err){e.target.textContent='Не удалось — скопируйте вручную'}}
+  else if(d.hnew!=null){if(FB.ref)FB.ref.remove().catch(()=>{});G.players=G.players.filter(p=>!p.pid);G.room=null;saveG();await fbConnect();render();drawPhones()}
+  else if(d.hreset!=null){G.fbcfg=null;if(FB.ref)FB.ref.off();FB.ref=null;FB.on=false;saveG();render();drawPhones()}
+});
+
+/* ---------- редактор ---------- */
+let tab=null,draft=null,dirty=false;
+$('bEdit').onclick=()=>openEditor();
+function openEditor(){const rs=rounds();selectTab(rs[G.ri]?.id||rs[0]?.id||'final');$('eov').classList.add('on')}
+function selectTab(id){tab=id;const r=id==='final'?null:pack.rounds.find(x=>x.id===id);if(id!=='final'&&!r)tab='final';draft=clone(tab==='final'?(pack.final||{topic:'',...emptyQ()}):r);dirty=false;drawEd()}
+function drawTabs(){$('etabs').innerHTML=rounds().map(r=>`<button data-tab="${esc(r.id)}" class="${tab===r.id?'on':''}">${esc(r.name)}</button>`).join('')+`<button data-tab="final" class="${tab==='final'?'on':''}">Финал</button><button data-addr>+ Раунд</button>`}
+function mediaEd(path,m,label,isQ){
+  if(!m)return `<div class="mrow"><span class="note" style="margin:0">${label}:</span><button data-up="${path}">+ Картинка / звук / видео</button></div>`;
+  const s=srcOf(m);
+  let body=m.kind==='image'&&s?`<img class="thumb" src="${esc(s)}" alt="">`:`<span class="chip">${m.kind==='audio'?'Звук':m.kind==='video'?'Видео':'Файл'} · ${esc(m.name||'')}</span>`;
+  let stop='';
+  if(m.kind==='video'&&isQ&&s)stop=`<video class="vprev" data-prev="${path}" controls playsinline preload="metadata" src="${esc(s)}"></video>
+    <div class="stoprow"><span class="note" style="margin:0">Стоп на секунде:</span><input data-stop="${path}" type="number" step="0.1" min="0" inputmode="decimal" value="${m.stop||''}" placeholder="нет"><button data-mark="${path}">Отметить текущий момент</button></div>
+    <p class="note">Для вопроса «что будет дальше»: видео остановится на этом месте, а при показе ответа продолжится.</p>`;
+  return `<div class="mrow"><span class="note" style="margin:0">${label}:</span>${body}<button class="del" data-mrm="${path}">Убрать</button></div>${stop}`;
+}
+function qEd(q,pre,priceTxt,withType){
+  return `<div class="qe"><h4>${priceTxt}</h4><label>Вопрос</label><textarea data-f="${pre}.q">${esc(q.q)}</textarea>${mediaEd(pre+'.m',q.m,'К вопросу',true)}<label>Ответ</label><input data-f="${pre}.a" value="${esc(q.a)}">${mediaEd(pre+'.am',q.am,'К ответу',false)}${withType?`<label>Тип вопроса</label><select data-f="${pre}.type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select>`:''}</div>`;
+}
+let openT=new Set();
+function drawEd(){
+  drawTabs();const b=$('ebody');
+  if(tab==='final')b.innerHTML=`<p class="note">Финал — один вопрос. Играют те, у кого счёт больше нуля; каждый тайно ставит часть своих очков.</p><label>Тема финала</label><input data-f="topic" value="${esc(draft.topic)}">${qEd(draft,'',"Финальный вопрос",false)}`;
+  else{const r=draft;
+    b.innerHTML=`<div class="two"><div><label>Название раунда</label><input data-f="name" value="${esc(r.name)}"></div><div><label>Цены</label><select data-f="step">${[100,200,300,400,500,1000].map(s=>`<option value="${s}" ${+r.step===s?'selected':''}>${s} … ${s*5}</option>`).join('')}</select></div></div>
+    ${r.topics.map((t,ti)=>`<details data-ti="${ti}" ${openT.has(tab+ti)||r.topics.length<2?'open':''}><summary><span>${esc(t.name)||'Без названия'}</span></summary><div class="inner"><label>Название темы</label><input data-f="t.${ti}.name" value="${esc(t.name)}">${t.qs.map((q,i)=>qEd({...emptyQ(),...q},'t.'+ti+'.'+i,price(r,i),true)).join('')}<div class="row2"><button class="del" data-tdel="${ti}">Удалить тему</button></div></div></details>`).join('')}
+    <div class="row2"><button data-tadd ${r.topics.length>=8?'disabled':''}>+ Тема</button></div>`;}
+  $('efoot').innerHTML=`<button class="big" data-esave>${dirty?'Сохранить':'Сохранено'}</button>${tab!=='final'?'<button class="del" data-rdel>Удалить раунд</button>':''}<button data-export>Сохранить в файл</button><button data-import>Загрузить файл</button><button data-eclose>Закрыть</button>`;
+}
+$('ebody').addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'){const k=tab+d.dataset.ti;d.open?openT.add(k):openT.delete(k)}},true);
+function getPath(path){if(tab==='final')return draft[path.replace(/^\./,'')];const p=path.split('.');if(p[0]==='t'){const t=draft.topics[+p[1]];return p.length===3?t[p[2]]:(t.qs[+p[2]]||{})[p[3]]}return draft[p[0]]}
+function setPath(path,v){
+  if(tab==='final'){draft[path.replace(/^\./,'')]=v;return}
+  const p=path.split('.');
+  if(p[0]==='t'){const t=draft.topics[+p[1]];if(p.length===3)t[p[2]]=v;else{t.qs[+p[2]]={...emptyQ(),...t.qs[+p[2]]};t.qs[+p[2]][p[3]]=v}}
+  else draft[p[0]]=p[0]==='step'?+v:v;
+}
+function markDirty(){if(!dirty){dirty=true;const s=$('efoot').querySelector('[data-esave]');if(s)s.textContent='Сохранить'}}
+$('ebody').addEventListener('input',e=>{const d=e.target.dataset;
+  if(d.f!=null){setPath(d.f,e.target.value);markDirty();if(/^t\.\d+\.name$/.test(d.f)){const s=e.target.closest('details')?.querySelector('summary span');if(s)s.textContent=e.target.value||'Без названия'}}
+  if(d.stop!=null){const m={...getPath(d.stop)};m.stop=Math.max(0,parseFloat(e.target.value)||0);setPath(d.stop,m);markDirty()}});
+$('ebody').addEventListener('change',e=>{if(e.target.dataset.f==='step')drawEd()});
+let upPath=null;
+$('ebody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.up){upPath=d.up;$('file').value='';$('file').click()}
+  else if(d.mrm){const m=getPath(d.mrm);setPath(d.mrm,null);markDirty();save().then(()=>{if(m&&m.mid&&!allMedia(pack).some(x=>x.mid===m.mid))mDel(m.mid)});drawEd()}
+  else if(d.mark){const v=$('ebody').querySelector(`video[data-prev="${d.mark}"]`),inp=$('ebody').querySelector(`input[data-stop="${d.mark}"]`);if(!v||!inp)return;
+    const t=Math.round(v.currentTime*10)/10;inp.value=t;const m={...getPath(d.mark)};m.stop=t;setPath(d.mark,m);markDirty();v.pause()}
+  else if(d.tdel!=null){if(b.textContent!=='Точно удалить?'){b.textContent='Точно удалить?';return}draft.topics.splice(+d.tdel,1);markDirty();drawEd()}
+  else if(d.tadd!=null){draft.topics.push({name:'Тема '+(draft.topics.length+1),qs:[0,1,2,3,4].map(emptyQ)});openT.add(tab+(draft.topics.length-1));markDirty();drawEd()}
+});
+$('file').addEventListener('change',async()=>{
+  const f=$('file').files[0];if(!f||!upPath)return;const path=upPath,btn=$('ebody').querySelector(`[data-up="${path}"]`);
+  if(btn){btn.disabled=true;btn.textContent='Загрузка…'}
+  try{const m=await upload(f);setPath(path,m);markDirty();await save()}catch(err){alert2((err&&err.message)||'Не удалось добавить файл')}
+  drawEd();
+});
+async function save(){
+  if(!dirty)return true;
+  if(tab==='final')pack.final=draft;else{const k=pack.rounds.findIndex(x=>x.id===draft.id);k<0?pack.rounds.push(draft):pack.rounds[k]=draft}
+  draft=clone(draft);await savePack();dirty=false;const s=$('efoot').querySelector('[data-esave]');if(s)s.textContent='Сохранено';render();return true;
+}
+$('etabs').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;await save();
+  if(b.dataset.tab)selectTab(b.dataset.tab);
+  else if(b.dataset.addr!=null){const r=blankRound(pack.rounds.length+1);r.order=(rounds().slice(-1)[0]?.order||0)+1;pack.rounds.push(r);await savePack();render();openT.add(r.id+0);selectTab(r.id)}
+});
+$('efoot').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.esave!=null)save();
+  else if(d.eclose!=null){await save();$('eov').classList.remove('on');render()}
+  else if(d.export!=null){await save();exportPack(b)}
+  else if(d.import!=null){await save();$('zfile').value='';$('zfile').click()}
+  else if(d.rdel!=null){if(b.textContent!=='Точно удалить раунд?'){b.textContent='Точно удалить раунд?';return}
+    pack.rounds=pack.rounds.filter(r=>r.id!==tab);dirty=false;await savePack();render();selectTab(rounds()[0]?.id||'final')}
+});
+function alert2(msg){const s=$('status');s.textContent=msg;s.style.color='var(--red)';setTimeout(()=>{s.style.color='';render()},6000)}
+
+/* ---------- файл пакета ---------- */
+async function exportPack(btn){
+  const old=btn.textContent;btn.disabled=true;btn.textContent='Упаковываю…';
+  try{await loadJS(ZIPJS);const z=new JSZip();z.file('pack.json',JSON.stringify(pack));
+    for(const m of allMedia(pack)){const b=await mGet(m.mid);if(b)z.file('media/'+m.mid,b)}
+    const blob=await z.generateAsync({type:'blob'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='svoya-igra-paket.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);btn.textContent='Готово'}
+  catch(e){btn.textContent='Ошибка';alert2('Не удалось сохранить файл: '+(e.message||''))}
+  setTimeout(()=>{btn.textContent=old;btn.disabled=false},2500);
+}
+$('zfile').addEventListener('change',async()=>{
+  const f=$('zfile').files[0];if(!f)return;
+  try{await loadJS(ZIPJS);const z=await JSZip.loadAsync(f);const pj=z.file('pack.json');if(!pj)throw new Error('В архиве нет pack.json');
+    const p=JSON.parse(await pj.async('string'));if(!p||!Array.isArray(p.rounds))throw new Error('Неверный формат');
+    for(const m of allMedia(p)){const e=z.file('media/'+m.mid);if(!e)continue;const b=new Blob([await e.async('arraybuffer')],{type:m.type||''});await mSet(m.mid,b);if(urls.has(m.mid))URL.revokeObjectURL(urls.get(m.mid));urls.set(m.mid,URL.createObjectURL(b))}
+    pack={rounds:p.rounds,final:p.final||null};await savePack();G.used={};G.ri=0;G.phase='board';G.fin=null;saveG();render();
+    if($('eov').classList.contains('on'))selectTab(rounds()[0]?.id||'final');
+    alert2('Пакет загружен: '+p.rounds.length+' раунд(ов).')}
+  catch(e){alert2('Не удалось открыть пакет: '+(e.message||''))}
+});
+
+/* ---------- пример ---------- */
+const mk=(name,step,order,topics)=>({id:'sample'+order,order,name,step,topics:topics.map(([n,qs])=>({name:n,qs:qs.map(([q,a,type])=>({q,a,type:type||'normal',m:null,am:null}))}))});
+const SAMPLE=[
+ mk('Пример — раунд 1',100,1,[
+  ['География',[['Самая длинная река Африки?','Нил'],['Столица Австралии?','Канберра'],['Самое глубокое озеро в мире?','Байкал'],['Как называется самая высокая гора Африки?','Килиманджаро'],['В какой стране больше всего часовых поясов, если считать заморские территории?','Франция (12)']]],
+  ['Наука',[['Какая планета ближе всего к Солнцу?','Меркурий'],['Химический символ золота?','Au'],['Какой газ составляет большую часть атмосферы Земли?','Азот (около 78%)'],['Сколько костей в скелете взрослого человека?','206','cat'],['Примерно с какой скоростью свет движется в вакууме?','≈ 300 000 км/с']]],
+  ['Кино',[['Как зовут зелёного огра из мультфильма DreamWorks?','Шрек'],['Кто снял «Титаник» 1997 года?','Джеймс Кэмерон'],['Кто режиссёр фильмов «Начало» и «Интерстеллар»?','Кристофер Нолан'],['В каком фильме Арнольд Шварценеггер говорит «I\'ll be back»?','«Терминатор»'],['Какой южнокорейский фильм первым на неанглийском языке получил «Оскар» за лучший фильм?','«Паразиты»']]],
+  ['Спорт',[['Сколько игроков одной команды одновременно на поле в футболе?','11'],['Сколько очков даёт бросок из-за дуги в баскетболе?','3'],['Сколько минут длится один период в хоккее?','20 минут'],['В какой стране прошли первые современные Олимпийские игры в 1896 году?','Греция (Афины)'],['В каком году прошёл первый чемпионат мира по футболу?','1930 (Уругвай)']]],
+  ['Казахстан',[['Столица Казахстана?','Астана'],['Как называется национальная валюта?','Тенге'],['С какого космодрома стартовал Юрий Гагарин?','Байконур'],['Какое озеро на западе пресное, а на востоке солоноватое?','Балхаш'],['В каком году Казахстан провозгласил независимость?','1991 (16 декабря)']]]]),
+ mk('Пример — раунд 2',200,2,[
+  ['Музыка',[['Сколько струн у классической гитары?','6'],['Как называется казахский двухструнный инструмент?','Домбра'],['Из какой страны группа ABBA?','Швеция'],['Кто написал «Лунную сонату»?','Бетховен'],['Сколько клавиш у стандартного фортепиано?','88']]],
+  ['Еда',[['Из какой страны родом пицца?','Италия'],['Национальное блюдо Казахстана из мяса и теста?','Бешбармак'],['Какой фрукт — основа гуакамоле?','Авокадо'],['Из чего делают тофу?','Из сои'],['Какая пряность самая дорогая в мире по весу?','Шафран']]],
+  ['Животные',[['Самое большое животное на Земле?','Синий кит'],['Сколько ног у паука?','8'],['Какое животное — символ WWF?','Большая панда'],['Какая птица самая быстрая в пикировании?','Сапсан','auction'],['Сколько сердец у осьминога?','3']]]])
+];
+async function loadSample(){pack.rounds=pack.rounds.concat(clone(SAMPLE).filter(r=>!pack.rounds.some(x=>x.id===r.id)));if(!pack.final)pack.final={topic:'Космос',q:'Как звали первую женщину-космонавта?',a:'Валентина Терешкова',type:'normal',m:null,am:null};await savePack();render()}
+
+/* ---------- старт ---------- */
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('pov').classList.remove('on');$('hov').classList.remove('on')}});
+(async()=>{
+  idb=await idbOpen();
+  try{const p=await kvGet('pack');if(p&&Array.isArray(p.rounds))pack=p}catch(e){}
+  await loadUrls().catch(()=>{});
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  render();
+  if(!idb)alert2('Браузер не дал сохранить пакет — после перезагрузки он пропадёт. Сохраните его в файл.');
+  fbConnect();
+})();
+}
+</script>
+</body>
+</html>
