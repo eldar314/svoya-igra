@@ -228,13 +228,13 @@ const mGet=k=>tx('media','readonly',s=>s.get(k)),mSet=(k,b)=>tx('media','readwri
 let pack={rounds:[],final:null};
 const urls=new Map();
 async function savePack(){try{await kvSet('pack',clone(pack))}catch(e){alert2('Не удалось сохранить: '+(e&&e.message||'память браузера заполнена'))}}
-function allMedia(p){const out=[];const add=m=>{if(m&&m.mid)out.push(m)};for(const r of p.rounds||[]){for(const t of r.topics||[])for(const q of t.qs){add(q.m);add(q.am)}for(const k of r.tasks||[])add(k.m)}if(p.final){add(p.final.m);add(p.final.am)}return out}
+function allMedia(p){const out=[];const add=m=>{if(m&&m.mid)out.push(m)};for(const r of p.rounds||[]){for(const t of r.topics||[])for(const q of t.qs){add(q.m);add(q.am)}for(const k of r.tasks||[])add(k.m);for(const c of r.cats||[])for(const k of c.tasks||[])add(k.m)}if(p.final){add(p.final.m);add(p.final.am)}return out}
 async function loadUrls(){for(const m of allMedia(pack)){if(urls.has(m.mid))continue;const b=await mGet(m.mid);if(b)urls.set(m.mid,URL.createObjectURL(b))}}
 
 /* ---------- игра ---------- */
 let G=ls.get(LG)||{};
 G={players:[{name:'Игрок 1',score:0},{name:'Игрок 2',score:0},{name:'Игрок 3',score:0}],used:{},ri:0,phase:'board',timer:20,ftimer:40,fin:null,fbcfg:null,room:null,
-  teamMode:false,teams:[],log:[],sur:{},surOn:true,mnpUsed:{},mnpArm:null,rs:{},one:{},vote:null,...G};
+  teamMode:false,teams:[],log:[],sur:{},surOn:true,mnpUsed:{},mnpArm:null,rs:{},one:{},vote:null,capMode:true,...G};
 G.only=null;
 const saveG=()=>{ls.set(LG,G);pushScores()};
 const rounds=()=>[...pack.rounds].sort((a,b)=>(a.order||0)-(b.order||0));
@@ -296,6 +296,7 @@ async function fbConnect(){
     FB.ref=FB.db.ref('rooms/'+G.room);
     FB.ref.child('host').set({at:firebase.database.ServerValue.TIMESTAMP});
     FB.ref.child('players').on('value',s=>syncPlayers(s.val()||{}));
+    FB.ref.child('fs').on('value',s=>onFalseStart(s.val()||{}));
     FB.ref.child('state/winner').on('value',s=>{const w=s.val();if(JSON.stringify(w)===JSON.stringify(B.winner))return;B.winner=w;onWinner()});
     FB.db.ref('.info/connected').on('value',s=>{FB.on=!!s.val();FB.err='';render();if($('hov').classList.contains('on'))drawPhones()});
     lastScores='';listenVotes();pushState();pushScores();pultInit();
@@ -310,12 +311,22 @@ function syncPlayers(obj){
     const pp=G.players.find(x=>x.pid===pid);if(pp&&!!pp.off!==!!obj[pid].off){pp.off=!!obj[pid].off}}
   if(ch){saveG();renderScores();if(cur&&cur.stage==='q')drawDyn();if($('hov').classList.contains('on'))drawPhones();pushState()}
 }
-function pushState(){if(!FB.ref)return;const delays={};G.players.forEach(p=>{if(p.pid&&p.delay>0)delays[p.pid]=Math.round(p.delay*1000)});
-  FB.ref.child('state').set({open:B.open,gen:B.gen,out:B.out,winner:B.winner||null,delays,teams:TM()?G.teams.map(t=>t.name):null,only:G.only||null,vote:G.vote||null}).catch(()=>{})}
+/* капитан команды: кнопка только у него (в «Один за всех» — у выбранного барабаном) */
+const capOf=u=>{const t=G.teams[u];if(!t)return null;const ms=G.players.filter(p=>p.team===u&&p.pid);return (ms.find(p=>p.pid===t.cap)||ms[0]||null)};
+function allowMap(){if(G.only)return [G.only,'one'];if(!TM()||!G.capMode)return [null,null];const m={};G.teams.forEach((t,u)=>{const c=capOf(u);if(c)m[c.pid]=c.name});return [Object.keys(m).length?m:null,'cap']}
+const liveQ=()=>cur&&cur.stage==='q'&&!cur.done&&!cur.shown?cur.k:null;
+let lastQ=null;function syncQ(){if(liveQ()!==lastQ)pushState()}
+function pushState(){if(!FB.ref)return;lastQ=liveQ();const [only,why]=allowMap();const delays={};G.players.forEach(p=>{if(p.pid&&p.delay>0)delays[p.pid]=Math.round(p.delay*1000)});
+  FB.ref.child('state').set({open:B.open,gen:B.gen,out:B.out,winner:B.winner||null,delays,teams:TM()?G.teams.map(t=>t.name):null,only,onlyWhy:why,q:lastQ,vote:G.vote||null}).catch(()=>{})}
 function pushScores(){if(!FB.ref)return;const m={},tn={};G.players.forEach(p=>{if(!p.pid)return;const u=unitOfPid(p.pid);m[p.pid]=TM()?(u>=0?G.teams[u].score:0):p.score;if(TM()&&u>=0)tn[p.pid]=G.teams[u].name});
   const s=JSON.stringify([m,tn]);if(s===lastScores)return;lastScores=s;FB.ref.child('scores').set(m).catch(()=>{});FB.ref.child('tnames').set(tn).catch(()=>{})}
 function openBuzz(){if(!FB.ref||B.open&&!B.winner)return;B.open=true;B.gen++;B.winner=null;pushState();if(cur){drawDyn();startTimer(G.timer)}}
 function closeBuzz(){if(!B.open&&!B.winner&&!Object.keys(B.out).length)return;B={open:false,gen:B.gen,out:{},winner:null};pushState()}
+/* фальстарт: команда (или игрок) не отвечает на этот вопрос */
+function onFalseStart(o){if(!cur||cur.stage!=='q'||cur.done)return;let ch=false;cur.fs=cur.fs||{};
+  for(const pid in o){if(o[pid]!==cur.k)continue;const u=unitOfPid(pid);if(u<0||cur.fs[u])continue;cur.fs[u]=G.players.find(p=>p.pid===pid)?.name||'?';ch=true;
+    const out={...B.out};unitPids(u).forEach(x=>out[x]='fs');B.out=out;if(B.winner&&unitOfPid(B.winner.pid)===u)B.winner=null}
+  if(ch){pushState();beep();drawDyn()}}
 function onWinner(){
   if(!cur||cur.stage!=='q')return;
   if(B.winner){$('qbox').querySelectorAll('audio,video').forEach(x=>x.pause());clearTimeout(tm);ding()}
@@ -480,7 +491,7 @@ function drawQ(){
   if(G.timer&&!q.m&&!fbLive())startTimer(G.timer);
 }
 function drawDyn(){
-  const el=$('qdyn');if(!el||!cur)return;const pp=U(),solo=cur.who!=null,tm=TM();
+  syncQ();const el=$('qdyn');if(!el||!cur)return;const pp=U(),solo=cur.who!=null,tm=TM();
   const wu=B.winner?unitOfPid(B.winner.pid):-1;
   let bz='';
   if(fbLive()&&!solo&&!cur.done&&!cur.shown){
@@ -492,7 +503,8 @@ function drawDyn(){
   const list=(solo?[cur.who]:pp.map((p,j)=>j)).map(j=>{const d=cur.d[j],first=wu===j&&!cur.done;
     return `<div class="pl${d>0?' win':d<0?' lose':''}${first?' first':''}"><b>${esc(pp[j].name)}${cur.one&&cur.one.picks[j]?' · '+esc(memName(cur.one.picks[j])):''} <small>${pp[j].score}</small></b><button class="y" data-y="${j}" aria-label="Верно" ${cur.done||d?'disabled':''}>✓</button><button class="n" data-n="${j}" aria-label="Неверно" ${cur.done||d?'disabled':''}>✕</button></div>`}).join('');
   const lbl=cur.mnp?'Верно — счёт меняет знак, неверно — счёт не меняется':solo?'Отвечает '+esc(pp[cur.who].name)+' · '+value():tm?'Верно — плюс команде, неверно — минус, и команда больше не отвечает':'Верно — плюс, неверно — минус';
-  el.innerHTML=bz+`<p class="lbl">${lbl}</p>${list}<div class="row2"><button class="big" data-close>К табло</button><button data-undo>Отменить вопрос</button></div>`;
+  const fsl=cur.fs&&Object.keys(cur.fs).length?`<div class="buzz" style="color:var(--red)">Фальстарт: ${Object.entries(cur.fs).map(([u,n])=>esc(pp[u]?.name||'')+(tm?' ('+esc(n)+')':'')).join(', ')} — не отвечает на этот вопрос</div>`:'';
+  el.innerHTML=bz+fsl+`<p class="lbl">${lbl}</p>${list}<div class="row2"><button class="big" data-close>К табло</button><button data-undo>Отменить вопрос</button></div>`;
 }
 function reveal(){
   if(cur.shown)return;cur.shown=true;clearTimeout(tm);closeBuzz();
@@ -531,7 +543,7 @@ $('qbox').addEventListener('click',e=>{
     if(cur.one)G.one=cur.one.prev||{};
     delete G.used[cur.k];closeQ()}
 });
-function closeQ(){clearTimeout(tm);if(G.only){G.only=null;pushState()}$('qbox').querySelectorAll('audio,video').forEach(x=>x.pause());$('qbox').innerHTML='';$('qov').classList.remove('on');cur=null;closeBuzz();saveG();render()}
+function closeQ(){clearTimeout(tm);const hadQ=lastQ;if(FB.ref)FB.ref.child('fs').remove().catch(()=>{});cur=null;if(G.only||hadQ){G.only=null;pushState()}$('qbox').querySelectorAll('audio,video').forEach(x=>x.pause());$('qbox').innerHTML='';$('qov').classList.remove('on');cur=null;closeBuzz();saveG();render()}
 
 /* ---------- «Один за всех»: барабан ---------- */
 const memKey=p=>p.pid||'n:'+p.name;
@@ -619,28 +631,35 @@ function rbAct(a){const r=curR();if(!r||rKind(r)!=='rb')return;const c=rbCfg(r),
 
 /* ---------- раунд «Сцена» ---------- */
 const TASKK={mime:'Пантомима',parody:'Пародия',voice:'Озвучка видео',ad:'Реклама предмета',words:'Сценка из 3 слов',sing:'Спой как…'};
-const DEF_TASKS=[['mime','Покажите без слов: утро понедельника, когда проспал будильник',1],['mime','Покажите без слов: первый раз на коньках',1],
-  ['parody','Пародия на ведущего прогноза погоды, у которого всё идёт не так'],['parody','Пародия на фитнес-тренера из рекламы'],
-  ['voice','Озвучьте видео без звука (добавьте ролик к этому заданию в редакторе)'],
-  ['ad','Прорекламируйте обычную ложку как гаджет будущего'],['ad','Прорекламируйте старый носок как предмет роскоши'],
-  ['words','Сценка, в которой есть слова: пингвин, ипотека, балкон'],['words','Сценка, в которой есть слова: космос, бабушка, шаурма'],
-  ['sing','Спойте «В лесу родилась ёлочка» как рок-звезда на стадионе'],['sing','Спойте «Пусть бегут неуклюже» как оперный певец']].map(([kind,text,sec])=>({kind,text,secret:!!sec,m:null}));
+const DEF_CATS=[['Пантомима',[['Покажите без слов: утро понедельника, когда проспал будильник',1],['Покажите без слов: первый раз на коньках',1]]],
+  ['Пародия',[['Пародия на ведущего прогноза погоды, у которого всё идёт не так'],['Пародия на фитнес-тренера из рекламы']]],
+  ['Озвучка видео',[['Озвучьте видео без звука (добавьте ролик к этому заданию в редакторе)']]],
+  ['Реклама предмета',[['Прорекламируйте обычную ложку как гаджет будущего'],['Прорекламируйте старый носок как предмет роскоши']]],
+  ['Сценка из 3 слов',[['Сценка, в которой есть слова: пингвин, ипотека, балкон'],['Сценка, в которой есть слова: космос, бабушка, шаурма']]],
+  ['Спой как…',[['Спойте «В лесу родилась ёлочка» как рок-звезда на стадионе'],['Спойте «Пусть бегут неуклюже» как оперный певец']]]]
+  .map(([name,ts])=>({name,tasks:ts.map(([text,sec])=>({text,secret:!!sec,m:null}))}));
+/* категории заданий: r.cats; старый формат r.tasks (вид задания) переводится в категории */
+function stCats(r){if(Array.isArray(r.cats))return r.cats;const cs=[];for(const t of r.tasks||[]){const n=TASKK[t.kind]||'Задания';let c=cs.find(x=>x.name===n);if(!c)cs.push(c={name:n,tasks:[]});c.tasks.push({text:t.text,secret:!!t.secret,m:t.m||null})}return cs}
 const stCfg=r=>({prep:nint(r.prep,30,0,600),perf:nint(r.perf,60,5,900),mult:nint(r.mult,300,1,100000)});
 const starVoters=u=>{const perf=u==null?[]:unitPids(u);return G.players.filter(p=>p.pid&&!perf.includes(p.pid))};
 /* отбрасываем самую высокую и самую низкую оценку (если оценок хотя бы 3), очки = средняя × множитель, округляем до 10 */
 function starCalc(vals,mult){const a=[...vals].sort((x,y)=>x-y),keep=a.length>=3?a.slice(1,-1):a;const avg=keep.length?keep.reduce((x,y)=>x+y,0)/keep.length:0;
   return {all:a,cut:a.length>=3,avg,pts:Math.min(5*mult,Math.round(avg*mult/10)*10)}}
-function stTask(r,st){const t=(r.tasks||[])[st.task];return t||null}
-function stHTML(r){const st=rst(r),c=stCfg(r),pp=U();st.step=st.step||'pick';st.done=st.done||{};
+function stTask(r,st){const t=st.task;if(!t)return null;const c=stCats(r)[t.c],k=c&&c.tasks[t.t];return k?{...k,cat:c.name}:null}
+const stLeft=(r,st,ci)=>{const c=stCats(r)[ci];if(!c)return 0;const u=st.used||[];return c.tasks.filter((t,ti)=>!u.includes(ci+'-'+ti)).length};
+function stHTML(r){const st=rst(r),c=stCfg(r),pp=U(),cats=stCats(r);st.step=st.step||'pick';st.done=st.done||{};
+  if(st.step==='draw')st.step='cat';
   const who=st.u!=null&&pp[st.u]?pp[st.u]:null,tk=stTask(r,st);
-  const tline=(show)=>tk?`<p style="margin:0 0 6px"><span class="kchip">${esc(TASKK[tk.kind]||'Задание')}</span></p>${tk.secret&&!show?'<p>Задание секретное — оно на телефонах выступающих.</p>':`<div class="task">${esc(tk.text)}</div>`}${tk.m?mediaHTML(tk.m):''}`:'';
+  const tline=(show)=>tk?`<p style="margin:0 0 6px"><span class="kchip">${esc(tk.cat)}</span></p>${tk.secret&&!show?'<p>Задание секретное — оно на телефонах выступающих.</p>':`<div class="task">${esc(tk.text)}</div>`}${tk.m?mediaHTML(tk.m):''}`:'';
   if(st.step==='pick'||!who){const res=Object.entries(st.done);
-    return `<div class="panel"><h2>Сцена</h2><p>Задание тянется случайно: ${c.prep} с на подготовку, ${c.perf} с на выступление. Оценивают все остальные игроки с телефонов (1–5 ★, за свою команду нельзя). Самая высокая и самая низкая оценки отбрасываются, очки = средняя × ${c.mult}.</p>
+    return `<div class="panel"><h2>Сцена</h2><p>Команда выбирает категорию, задание в ней тянется случайно: ${c.prep} с на подготовку, ${c.perf} с на выступление. Оценивают все остальные игроки с телефонов (1–5 ★, за свою команду нельзя). Самая высокая и самая низкая оценки отбрасываются, очки = средняя × ${c.mult}.</p>
       ${res.length?`<ul class="vres">${res.map(([u,p])=>`<li><b>${esc(pp[u]?.name)}</b><b>+${p}</b></li>`).join('')}</ul>`:''}
       <p>${res.length>=pp.length?'Все выступили.':'Кто выступает?'}</p><div class="pick">${pp.map((p,u)=>`<button data-sg="${u}" class="${st.done[u]!=null?'on':''}">${esc(p.name)}${st.done[u]!=null?' ✓':''}</button>`).join('')}</div>
       <div class="row2"><button data-act="next">${G.ri>=rounds().length-1?'Закончить раунд — к финалу':'Закончить раунд'}</button></div></div>`}
-  if(st.step==='draw')return `<div class="panel"><h2>Выступает: ${esc(who.name)}</h2><p>Задание тянется случайно</p><div class="banner" id="tdraw">?</div><div class="row2"><button class="big" data-st="draw" ${(r.tasks||[]).length?'':'disabled'}>Тянуть задание</button><button data-st="back">Назад</button></div>${(r.tasks||[]).length?'':'<p class="neg">В раунде нет заданий — добавьте их в редакторе.</p>'}</div>`;
-  if(st.step==='task')return `<div class="panel"><h2>Выступает: ${esc(who.name)}</h2>${tline(false)}<div class="row2"><button class="big" data-st="prep">Подготовка ${c.prep} с</button><button data-st="redraw">Другое задание</button><button data-st="back">Назад</button></div></div>`;
+  if(st.step==='cat')return `<div class="panel"><h2>Выступает: ${esc(who.name)}</h2><p>Выберите категорию — задание в ней вытянется случайно</p><div class="banner" id="tdraw" style="min-height:1.1em"></div>
+    ${cats.length?`<div class="pick">${cats.map((x,ci)=>`<button data-scat="${ci}" ${x.tasks.length?'':'disabled'}>${esc(x.name)} · ${stLeft(r,st,ci)||x.tasks.length}</button>`).join('')}</div>`:'<p class="neg">В раунде нет заданий — добавьте категории и задания в редакторе.</p>'}
+    <div class="row2"><button data-st="rcat" ${cats.some(x=>x.tasks.length)?'':'disabled'}>🎲 Случайная категория</button><button data-st="back">Назад</button></div></div>`;
+  if(st.step==='task')return `<div class="panel"><h2>Выступает: ${esc(who.name)}</h2>${tline(false)}<div class="row2"><button class="big" data-st="prep">Подготовка ${c.prep} с</button><button data-st="redraw">Другое задание</button><button data-st="tocat">Другая категория</button></div></div>`;
   if(st.step==='prep')return `<div class="panel"><h2>${esc(who.name)} готовится</h2>${tline(false)}${cdHTML(st)}<div class="row2"><button class="big" data-st="perf">Начать выступление</button></div></div>`;
   if(st.step==='perf')return `<div class="panel"><h2>Выступает: ${esc(who.name)}</h2>${tline(false)}${cdHTML(st)}<div class="row2"><button class="big" data-st="vote">Закончить — оценивать</button></div></div>`;
   if(st.step==='vote')return `<div class="panel"><h2>Оценка: ${esc(who.name)}</h2><p>Оцените на телефонах от 1 до 5 ★. За свою команду голосовать нельзя.</p><div class="banner" style="font-size:clamp(24px,5vw,40px)" id="vlive">${liveHTML()}</div><div class="row2"><button class="big" data-st="res">Подсчитать</button></div></div>`;
@@ -651,21 +670,26 @@ function stHTML(r){const st=rst(r),c=stCfg(r),pp=U();st.step=st.step||'pick';st.
   return '';
 }
 function stVote(r,st,open){const tk=stTask(r,st),perf={};unitPids(st.u).forEach(p=>perf[p]=1);
-  return {k:'stage',id:st.vid,open,perf,team:U()[st.u]?.name||'',kind:tk?TASKK[tk.kind]||'':'',task:tk?tk.text:''}}
+  return {k:'stage',id:st.vid,open,perf,team:U()[st.u]?.name||'',kind:tk?tk.cat:'',task:tk?tk.text:''}}
+/* случайное задание категории без повторов; когда в категории всё вытянуто — она начинается заново */
+function stDraw(r,st,ci,not){const c=stCats(r)[ci];if(!c||!c.tasks.length)return false;st.used=st.used||[];
+  let pool=c.tasks.map((t,ti)=>ti).filter(ti=>!st.used.includes(ci+'-'+ti));
+  if(!pool.length){st.used=st.used.filter(k=>!k.startsWith(ci+'-'));pool=c.tasks.map((t,ti)=>ti)}
+  if(not!=null&&pool.length>1)pool=pool.filter(ti=>ti!==not);
+  const ti=pool[rnd(pool.length)];st.used.push(ci+'-'+ti);st.task={c:ci,t:ti};st.vid=vid('st');st.step='task';return true}
 let drawing=false;
-function stAct(a,arg){const r=curR();if(!r||rKind(r)!=='stage')return;const st=rst(r),c=stCfg(r),tasks=r.tasks||[];
-  if(a==='pick'){st.u=+arg;st.step='draw';st.task=null}
+function stAct(a,arg){const r=curR();if(!r||rKind(r)!=='stage')return;const st=rst(r),c=stCfg(r),cats=stCats(r);
+  if(drawing)return;
+  if(a==='pick'){st.u=+arg;st.step='cat';st.task=null}
   else if(a==='back'){st.step='pick';st.u=null;st.task=null;st.end=0;setVote(null)}
-  else if(a==='draw'||a==='redraw'){if(drawing||!tasks.length)return;st.used=(st.used||[]).filter(k=>k<tasks.length);
-    if(a==='redraw'&&st.task!=null)st.used=st.used.filter(k=>k!==st.task);
-    let pool=tasks.map((t,k)=>k).filter(k=>!st.used.includes(k));if(!pool.length){st.used=[];pool=tasks.map((t,k)=>k)}
-    if(a==='redraw'&&pool.length>1)pool=pool.filter(k=>k!==st.task);
-    st.task=pool[rnd(pool.length)];st.used.push(st.task);st.vid=vid('st');saveG();
-    if(a==='redraw'){st.step='draw';renderMain()}
-    drawing=true;const names=Object.values(TASKK),fin=TASKK[tasks[st.task].kind]||'Задание';let t=0,d=50,k=rnd(names.length);
-    const step=()=>{const el=$('tdraw');if(t>=1600||!el){drawing=false;st.step='task';tone(990,.12);setVote(stVote(r,st,false));render();return}
-      t+=d;k=(k+1)%names.length;el.textContent=names[k];tone(520,.02);d=Math.min(240,d*1.1);setTimeout(step,d)};
-    $('main').querySelectorAll('[data-st]').forEach(b=>b.disabled=true);setTimeout(step,d);return}
+  else if(a==='cat'){if(!stDraw(r,st,+arg))return;tone(990,.12);setVote(stVote(r,st,false))}
+  else if(a==='tocat'){if(st.task){const k=st.task.c+'-'+st.task.t;st.used=(st.used||[]).filter(x=>x!==k)}st.task=null;st.step='cat';setVote(null)}
+  else if(a==='redraw'){if(!st.task)return;const {c:ci,t:ti}=st.task;st.used=(st.used||[]).filter(x=>x!==ci+'-'+ti);stDraw(r,st,ci,ti);tone(990,.12);setVote(stVote(r,st,false))}
+  else if(a==='rcat'){const ok=cats.map((x,ci)=>ci).filter(ci=>cats[ci].tasks.length);if(!ok.length)return;const fin=ok[rnd(ok.length)];
+    drawing=true;$('main').querySelectorAll('[data-st],[data-scat]').forEach(b=>b.disabled=true);let t=0,d=50,k=rnd(ok.length);
+    const step=()=>{const el=$('tdraw');if(t>=1500||!el){drawing=false;if(el)el.textContent=cats[fin].name;stAct('cat',fin);return}
+      t+=d;k=(k+1)%ok.length;el.textContent=cats[ok[k]].name;tone(520,.02);d=Math.min(240,d*1.1);setTimeout(step,d)};
+    setTimeout(step,d);return}
   else if(a==='prep'){st.step='prep';st.end=Date.now()+c.prep*1000;if(!c.prep){st.end=0;return stAct('perf')}}
   else if(a==='perf'){st.step='perf';st.end=Date.now()+c.perf*1000;saveG();render();const m=$('main').querySelector('video,audio');if(m){m.currentTime=0;m.play().catch(()=>{})}return}
   else if(a==='vote'){st.step='vote';st.end=0;$('main').querySelectorAll('video,audio').forEach(x=>x.pause());setVote(stVote(r,st,true))}
@@ -674,11 +698,11 @@ function stAct(a,arg){const r=curR();if(!r||rKind(r)!=='stage')return;const st=r
   else if(a==='apply'){const x=st.res;if(!x)return;if(x.pts){U()[st.u].score+=x.pts;addLog(st.u,x.pts,'«Сцена»')}st.done[st.u]=(st.done[st.u]||0)+x.pts;st.step='pick';st.u=null;st.task=null;setVote(null);saveG();render();if(x.pts)showUndo();return}
   saveG();render()}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!$('main').contains(b))return;const d=b.dataset;
-  if(d.rb)rbAct(d.rb);else if(d.sg!=null)stAct('pick',d.sg);else if(d.st)stAct(d.st)});
+  if(d.rb)rbAct(d.rb);else if(d.sg!=null)stAct('pick',d.sg);else if(d.scat!=null)stAct('cat',d.scat);else if(d.st)stAct(d.st)});
 
-/* ---------- финал «Всё или ничего» ---------- */
+/* ---------- финал «All-in» ---------- */
 const finOrder=()=>U().map((p,j)=>j).sort((a,b)=>U()[a].score-U()[b].score||a-b);
-const finMin=sc=>Math.min(500,sc);
+const finMin=sc=>0;
 function finAns(j){let best=null;for(const pid of unitPids(j)){const a=VD[pid];if(a&&a.t&&(!best||(a.at||0)>(best.at||0)))best={...a,by:G.players.find(p=>p.pid===pid)?.name||''}}return best}
 function finalHTML(){
   const F=pack.final,f=G.fin||(G.fin={step:'intro',idx:0,stakes:{},free:{},res:{},ans:{},applied:false});f.free=f.free||{};f.ans=f.ans||{};
@@ -686,13 +710,13 @@ function finalHTML(){
   const pp=U();if(!pp.length)return `<div class="panel"><h2>Финал</h2><p>Нет участников.</p></div>`;
   const order=f.order&&f.order.length===pp.length?f.order:finOrder();
   const stk=j=>f.free[j]?'1000 без риска':String(f.stakes[j]);
-  if(f.step==='intro')return `<div class="panel"><h2>Финал «Всё или ничего»</h2><p>Тема</p><div class="banner" style="margin-top:0">${esc(F.topic)||'—'}</div>
-    <ul class="rules"><li>Ставка от 500 до всех своих очков. Ставят вслух по очереди — от последнего места к первому, лидер последним.</li><li>Ответы пишут тайно — на телефоне или на бумаге.</li><li>У кого 0 очков или меньше — ставка 1000 без риска: верно +1000, неверно — ничего.</li></ul>
+  if(f.step==='intro')return `<div class="panel"><h2>Финал «All-in»</h2><p>Тема</p><div class="banner" style="margin-top:0">${esc(F.topic)||'—'}</div>
+    <ul class="rules"><li>Ставка — любая, до всех своих очков. Ставят вслух по очереди — от последнего места к первому, лидер последним.</li><li>Ответы пишут тайно — на телефоне или на бумаге.</li><li>У кого 0 очков или меньше — ставка 1000 без риска: верно +1000, неверно — ничего.</li></ul>
     <p>Порядок ставок: ${order.map(j=>esc(pp[j].name)+' ('+pp[j].score+')').join(' → ')}</p><div class="row2"><button class="big" data-fin="stakes">Делать ставки</button></div></div>`;
   const made=`<ul class="vres">${order.filter(j=>f.stakes[j]!=null).map(j=>`<li><b>${esc(pp[j].name)}</b><span>${stk(j)}</span></li>`).join('')}</ul>`;
   if(f.step==='stakes'){const j=order[f.idx],sc=pp[j].score;
     if(sc<=0)return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Счёт ${sc} — ставка 1000 без риска.</p>${made}<div class="row2"><button class="big" data-fin="stake">Дальше (${f.idx+1} из ${order.length})</button></div></div>`;
-    return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Ставка вслух: от ${finMin(sc)} до ${sc}.</p><input class="inp" id="fStake" type="number" inputmode="numeric" autocomplete="off" placeholder="Ставка" style="max-width:320px;text-align:center"><p id="fErr" class="neg" style="margin-top:8px"></p>${made}
+    return `<div class="panel"><h2>Ставка: ${esc(pp[j].name)}</h2><p>Ставка вслух: от 0 до ${sc}.</p><input class="inp" id="fStake" type="number" inputmode="numeric" autocomplete="off" placeholder="Ставка" style="max-width:320px;text-align:center"><p id="fErr" class="neg" style="margin-top:8px"></p>${made}
       <div class="row2"><button data-fin="allin">Ва-банк: ${sc}</button><button class="big" data-fin="stake">Принять ставку (${f.idx+1} из ${order.length})</button></div></div>`}
   if(f.step==='q')return `<div class="panel"><p>${esc(F.topic)}</p><div class="q">${esc(F.q)}</div><div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>${G.ftimer?`<div class="tline" style="justify-content:center"><span>${G.ftimer} с на ответ</span><button data-fin="tim">Запустить</button></div><div class="timer"><i id="ftbar"></i></div>`:''}<p>Ответы пишут тайно — на телефоне или на бумаге.</p><p id="vlive">${liveHTML()}</p><div class="row2"><button class="big" data-fin="reveal">Показать правильный ответ</button></div></div>`;
   if(f.step==='judge')return `<div class="panel"><p>Правильный ответ</p><div class="ans">${esc(F.a)||'—'}</div>${F.m&&F.m.kind==='video'&&F.m.stop>0?`<div id="fmedia">${mediaHTML(F.m,{stop:true})}</div>`:''}${mediaHTML(F.am)}<p>Отметьте, кто ответил верно</p><div style="text-align:left;max-width:640px;margin:0 auto">${order.map(j=>{const r=f.res[j],a=f.ans[j];return `<div class="pl${r===true?' win':r===false?' lose':''}"><b>${esc(pp[j].name)}${a?' — «'+esc(a.t)+'»':''} <small>ставка ${stk(j)}</small></b><button class="y" data-fin="ok" data-j="${j}">✓</button><button class="n" data-fin="bad" data-j="${j}">✕</button></div>`}).join('')}</div><div class="row2"><button class="big" data-fin="apply" ${order.every(j=>f.res[j]!=null)?'':'disabled'}>Открыть ставки</button></div></div>`;
@@ -726,16 +750,17 @@ $('bReset').onclick=()=>{if(!rc){rc=setTimeout(()=>{rc=0;$('bReset').textContent
 
 /* ---------- игроки и команды ---------- */
 let pd;
-$('bPlayers').onclick=()=>{pd={players:clone(G.players),teams:clone(G.teams),teamMode:!!G.teamMode,surOn:G.surOn!==false,timer:G.timer,ftimer:G.ftimer};drawP();$('pov').classList.add('on')};
+$('bPlayers').onclick=()=>{pd={players:clone(G.players),teams:clone(G.teams),teamMode:!!G.teamMode,surOn:G.surOn!==false,capMode:G.capMode!==false,timer:G.timer,ftimer:G.ftimer};drawP();$('pov').classList.add('on')};
 function drawP(){const tm=pd.teamMode;
   $('pbox').innerHTML=`<h2 style="font:400 24px 'Russo One';color:var(--gold);margin:0 0 6px">Игроки${tm?' и команды':''}</h2>
   <label class="chk"><input type="checkbox" data-ptm ${tm?'checked':''}> Командный режим — у каждого свой телефон, очки идут команде</label>
-  ${tm?`<p class="lbl">Команды</p><div class="prow note" style="margin:0 0 2px;grid-template-columns:minmax(0,1fr) 96px 44px"><span>Название</span><span>Очки</span><span></span></div>
-  ${pd.teams.map((t,k)=>`<div class="prow" style="grid-template-columns:minmax(0,1fr) 96px 44px"><input data-tn="${k}" value="${esc(t.name)}" aria-label="Название команды"><input data-tsc="${k}" type="number" inputmode="numeric" value="${t.score}" aria-label="Очки команды"><button class="del" data-tdl="${k}" aria-label="Удалить команду">✕</button></div>`).join('')}
+  ${tm?`<label class="chk"><input type="checkbox" data-pcap ${pd.capMode?'checked':''}> Кнопка только у капитана команды (в «Один за всех» — у того, кого выбрал барабан)</label>
+  <p class="lbl">Команды</p><div class="prow note" style="margin:0 0 2px;grid-template-columns:minmax(0,1fr) 80px 120px 44px"><span>Название</span><span>Очки</span><span>Капитан</span><span></span></div>
+  ${pd.teams.map((t,k)=>{const ms=pd.players.filter(p=>p.team===k&&p.pid);return `<div class="prow" style="grid-template-columns:minmax(0,1fr) 80px 120px 44px"><input data-tn="${k}" value="${esc(t.name)}" aria-label="Название команды"><input data-tsc="${k}" type="number" inputmode="numeric" value="${t.score}" aria-label="Очки команды"><select class="tsel" data-tcap="${k}" aria-label="Капитан" ${pd.capMode?'':'disabled'}>${ms.length?ms.map((p,x)=>`<option value="${esc(p.pid)}" ${(t.cap===p.pid||!ms.some(m=>m.pid===t.cap)&&!x)?'selected':''}>${esc(p.name)}</option>`).join(''):'<option value="">нет игроков</option>'}</select><button class="del" data-tdl="${k}" aria-label="Удалить команду">✕</button></div>`}).join('')}
   <div class="row2" style="margin-top:4px"><button data-tad>+ Команда</button></div><p class="lbl" style="margin-top:14px">Игроки</p>`:''}
-  <p class="note">«Ждать, с» — на сколько секунд позже других у игрока загорается кнопка на телефоне: так можно помочь тем, кто не успевает.${tm?' Игроки с телефонов выбирают команду сами при входе, здесь её можно поменять.':''}</p>
-  <div class="prow note" style="margin:8px 0 2px"><span>Имя</span><span>${tm?'Команда':'Очки'}</span><span>Ждать, с</span><span></span></div>
-  ${pd.players.map((p,j)=>`<div class="prow"><div><input data-pn="${j}" value="${esc(p.name)}" aria-label="Имя">${p.pid?'<span class="phone">с телефона</span>':''}</div>${tm?`<select class="tsel" data-pt="${j}" aria-label="Команда"><option value="">—</option>${pd.teams.map((t,k)=>`<option value="${k}" ${p.team===k?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:`<input data-ps="${j}" type="number" inputmode="numeric" value="${p.score}" aria-label="Очки">`}<input data-pdl="${j}" type="number" inputmode="decimal" step="0.5" min="0" value="${p.delay||0}" aria-label="Задержка" ${p.pid?'':'disabled title="Только для игроков с телефоном"'}><button class="del" data-pdel="${j}" aria-label="Удалить">✕</button></div>`).join('')}
+  <p class="note">«Ждать, с» — на сколько секунд позже других у игрока загорается кнопка на телефоне: так можно помочь тем, кто не успевает.${tm?' Игроки входят с телефонов по имени, а команду им назначаете вы — в столбце «Команда».':''}</p>
+  <div class="prow note" style="margin:8px 0 2px;${tm?'grid-template-columns:minmax(0,1fr) 150px 80px 44px':''}"><span>Имя</span><span>${tm?'Команда':'Очки'}</span><span>Ждать, с</span><span></span></div>
+  ${pd.players.map((p,j)=>`<div class="prow" ${tm?'style="grid-template-columns:minmax(0,1fr) 150px 80px 44px"':''}><div><input data-pn="${j}" value="${esc(p.name)}" aria-label="Имя">${p.pid?'<span class="phone">с телефона</span>':''}</div>${tm?`<select class="tsel" data-pt="${j}" aria-label="Команда"><option value="">—</option>${pd.teams.map((t,k)=>`<option value="${k}" ${p.team===k?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:`<input data-ps="${j}" type="number" inputmode="numeric" value="${p.score}" aria-label="Очки">`}<input data-pdl="${j}" type="number" inputmode="decimal" step="0.5" min="0" value="${p.delay||0}" aria-label="Задержка" ${p.pid?'':'disabled title="Только для игроков с телефоном"'}><button class="del" data-pdel="${j}" aria-label="Удалить">✕</button></div>`).join('')}
   <div class="row2"><button data-padd>+ Игрок без телефона</button></div>
   <label class="chk"><input type="checkbox" data-psur ${pd.surOn?'checked':''}> Сюрпризы на табло в раундах 1–3</label>
   <div class="two"><div><label>Таймер вопроса, с (0 — без)</label><input data-tm="timer" type="number" inputmode="numeric" value="${pd.timer}"></div><div><label>Таймер финала, с</label><input data-tm="ftimer" type="number" inputmode="numeric" value="${pd.ftimer}"></div></div>
@@ -745,14 +770,16 @@ $('pbox').addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value
 $('pbox').addEventListener('change',e=>{const d=e.target.dataset;
   if(d.ptm!=null){pd.teamMode=e.target.checked;if(pd.teamMode&&!pd.teams.length)pd.teams=[1,2,3,4].map(k=>({name:'Команда '+k,score:0}));drawP()}
   else if(d.psur!=null)pd.surOn=e.target.checked;
-  else if(d.pt!=null){const v=e.target.value;pd.players[d.pt].team=v===''?undefined:+v}});
+  else if(d.pcap!=null){pd.capMode=e.target.checked;drawP()}
+  else if(d.tcap!=null){pd.teams[d.tcap].cap=e.target.value||undefined}
+  else if(d.pt!=null){const v=e.target.value;pd.players[d.pt].team=v===''?undefined:+v;drawP()}});
 $('pbox').addEventListener('click',e=>{const d=e.target.dataset;
   if(d.pdel!=null){const p=pd.players.splice(+d.pdel,1)[0];if(p.pid&&FB.ref)FB.ref.child('players/'+p.pid).remove();drawP()}
   else if(d.padd!=null){pd.players.push({name:'Игрок '+(pd.players.length+1),score:0,delay:0});drawP()}
   else if(d.tad!=null){pd.teams.push({name:'Команда '+(pd.teams.length+1),score:0});drawP()}
   else if(d.tdl!=null){const k=+d.tdl;if(e.target.textContent!=='Точно?'){e.target.textContent='Точно?';return}pd.teams.splice(k,1);pd.players.forEach(p=>{if(p.team===k)p.team=undefined;else if(p.team>k)p.team--});drawP()}
   else if(d.psave!=null){const modeCh=!!G.teamMode!==pd.teamMode||G.teams.length!==pd.teams.length;
-    G.players=pd.players.filter(p=>p.name.trim());G.teams=pd.teams.map(t=>({...t,name:t.name.trim()||'Команда'}));G.teamMode=pd.teamMode;G.surOn=pd.surOn;G.timer=pd.timer;G.ftimer=pd.ftimer;
+    G.players=pd.players.filter(p=>p.name.trim());G.teams=pd.teams.map(t=>({...t,name:t.name.trim()||'Команда'}));G.teamMode=pd.teamMode;G.surOn=pd.surOn;G.capMode=pd.capMode;G.timer=pd.timer;G.ftimer=pd.ftimer;
     if(modeCh){G.mnpArm=null;G.fin=null}saveG();pushState();
     if(FB.ref)G.players.forEach(p=>{if(p.pid)FB.ref.child('players/'+p.pid).update({name:p.name,team:p.team??null})});render();$('pov').classList.remove('on')}
   else if(d.pcancel!=null)$('pov').classList.remove('on')});
@@ -967,31 +994,33 @@ function drawEd(){
     const top=`<div class="two"><div><label>Название раунда</label><input data-f="name" value="${esc(r.name)}"></div><div><label>Тип раунда</label><select data-f="kind">${Object.entries(KINDS).map(([x,n])=>`<option value="${x}" ${k===x?'selected':''}>${n}</option>`).join('')}</select></div></div>`;
     if(k==='rb'){const c=rbCfg(r);b.innerHTML=top+`<div class="two"><div><label>Настоящих голосований (плюс одно пробное)</label><input data-f="votes" type="number" inputmode="numeric" min="1" max="9" value="${c.votes}"></div><div><label>Переговоры перед голосованием, с</label><input data-f="talk" type="number" inputmode="numeric" min="0" value="${c.talk}"></div></div>
       <p class="note">Вопросы не нужны. Игроки голосуют на телефонах (нужен Firebase и командный режим). Правила: все красные — у всех −1000; все синие — у всех +500; ровно один красный — ему +2000; ровно один синий — ему −2000; больше красных — синим −1000, красным −500; больше синих или ничья — ничего; не нажал — синий.</p>`}
-    else if(k==='stage'){const c=stCfg(r);b.innerHTML=top+`<div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><label>Подготовка, с</label><input data-f="prep" type="number" inputmode="numeric" value="${c.prep}"></div><div><label>Выступление, с</label><input data-f="perf" type="number" inputmode="numeric" value="${c.perf}"></div><div><label>Очки = средняя ×</label><input data-f="mult" type="number" inputmode="numeric" value="${c.mult}"></div></div>
-      <p class="note">Задание тянется случайно, без повторов, пока не вытянут все. Секретное задание на табло не показывается — его видят выступающие на телефонах и вы на пульте.</p>
-      ${(r.tasks||[]).map((t,i)=>`<div class="tk"><div class="two"><select data-f="k.${i}.kind" aria-label="Вид задания">${Object.entries(TASKK).map(([x,n])=>`<option value="${x}" ${t.kind===x?'selected':''}>${n}</option>`).join('')}</select><button class="del" data-kdel="${i}">Удалить</button></div><label>Задание</label><textarea data-f="k.${i}.text">${esc(t.text)}</textarea><label class="chk" style="display:flex;font-size:15px;color:var(--ink)"><input type="checkbox" data-f="k.${i}.secret" ${t.secret?'checked':''}> Секретное (на табло не показывать)</label>${mediaEd('k.'+i+'.m',t.m,'Картинка / звук / видео',false)}</div>`).join('')}
-      <div class="row2"><button data-kadd>+ Задание</button></div>`}
+    else if(k==='stage'){const c=stCfg(r);if(!Array.isArray(draft.cats)){draft.cats=clone(stCats(draft));delete draft.tasks}b.innerHTML=top+`<div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><label>Подготовка, с</label><input data-f="prep" type="number" inputmode="numeric" value="${c.prep}"></div><div><label>Выступление, с</label><input data-f="perf" type="number" inputmode="numeric" value="${c.perf}"></div><div><label>Очки = средняя ×</label><input data-f="mult" type="number" inputmode="numeric" value="${c.mult}"></div></div>
+      <p class="note">Команда выбирает категорию, задание в ней тянется случайно, без повторов, пока не вытянут все. Секретное задание на табло не показывается — его видят выступающие на телефонах и вы на пульте.</p>
+      ${draft.cats.map((ct,ci)=>`<details data-ti="c${ci}" ${openT.has(tab+'c'+ci)?'open':''}><summary><span>${esc(ct.name)||'Без названия'} · ${ct.tasks.length}</span></summary><div class="inner"><label>Название категории</label><input data-f="c.${ci}.name" value="${esc(ct.name)}">
+        ${ct.tasks.map((t,ti)=>`<div class="tk"><div class="two"><label style="margin:0;align-self:end">Задание ${ti+1}</label><button class="del" data-kdel="${ci}.${ti}">Удалить</button></div><textarea data-f="c.${ci}.${ti}.text">${esc(t.text)}</textarea><label class="chk" style="display:flex;font-size:15px;color:var(--ink)"><input type="checkbox" data-f="c.${ci}.${ti}.secret" ${t.secret?'checked':''}> Секретное (на табло не показывать)</label>${mediaEd('c.'+ci+'.'+ti+'.m',t.m,'Картинка / звук / видео',false)}</div>`).join('')}
+        <div class="row2"><button data-kadd="${ci}">+ Задание</button><button class="del" data-cdel="${ci}">Удалить категорию</button></div></div></details>`).join('')}
+      <div class="row2"><button data-cadd>+ Категория</button></div>`}
     else b.innerHTML=top+`<label>Цены через запятую (сколько цен — столько вопросов в теме)</label><input data-f="prices" inputmode="numeric" value="${esc(prices(r).join(', '))}">
     ${r.topics.map((t,ti)=>`<details data-ti="${ti}" ${openT.has(tab+ti)||r.topics.length<2?'open':''}><summary><span>${esc(t.name)||'Без названия'}</span></summary><div class="inner"><label>Название темы</label><input data-f="t.${ti}.name" value="${esc(t.name)}">${prices(r).map((pv,i)=>qEd({...emptyQ(),...(t.qs[i]||{})},'t.'+ti+'.'+i,pv,true)).join('')}<div class="row2"><button class="del" data-tdel="${ti}">Удалить тему</button></div></div></details>`).join('')}
     <div class="row2"><button data-tadd ${r.topics.length>=8?'disabled':''}>+ Тема</button></div>`;}
   $('efoot').innerHTML=`<button class="big" data-esave>${dirty?'Сохранить':'Сохранено'}</button>${tab!=='final'?'<button class="del" data-rdel>Удалить раунд</button>':''}<button data-export>Сохранить в файл</button><button data-import>Загрузить файл</button><button data-eclose>Закрыть</button>`;
 }
 $('ebody').addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'){const k=tab+d.dataset.ti;d.open?openT.add(k):openT.delete(k)}},true);
-function getPath(path){if(tab==='final')return draft[path.replace(/^\./,'')];const p=path.split('.');if(p[0]==='k')return (draft.tasks[+p[1]]||{})[p[2]];if(p[0]==='t'){const t=draft.topics[+p[1]];return p.length===3?t[p[2]]:(t.qs[+p[2]]||{})[p[3]]}return draft[p[0]]}
+function getPath(path){if(tab==='final')return draft[path.replace(/^\./,'')];const p=path.split('.');if(p[0]==='c'){const c=draft.cats[+p[1]];return p.length===3?c[p[2]]:(c.tasks[+p[2]]||{})[p[3]]}if(p[0]==='t'){const t=draft.topics[+p[1]];return p.length===3?t[p[2]]:(t.qs[+p[2]]||{})[p[3]]}return draft[p[0]]}
 function setPath(path,v){
   if(tab==='final'){draft[path.replace(/^\./,'')]=v;return}
   const p=path.split('.');
-  if(p[0]==='k'){const t=draft.tasks[+p[1]];if(t)t[p[2]]=v;return}
+  if(p[0]==='c'){const c=draft.cats[+p[1]];if(!c)return;if(p.length===3)c[p[2]]=v;else if(c.tasks[+p[2]])c.tasks[+p[2]][p[3]]=v;return}
   if(p[0]==='t'){const t=draft.topics[+p[1]];if(p.length===3)t[p[2]]=v;else{t.qs[+p[2]]={...emptyQ(),...t.qs[+p[2]]};t.qs[+p[2]][p[3]]=v}}
   else if(p[0]==='prices'){const a=parsePrices(v);if(a.length)draft.prices=a}
   else draft[p[0]]=v;
 }
 function markDirty(){if(!dirty){dirty=true;const s=$('efoot').querySelector('[data-esave]');if(s)s.textContent='Сохранить'}}
 $('ebody').addEventListener('input',e=>{const d=e.target.dataset;
-  if(d.f!=null&&d.f!=='kind'){setPath(d.f,e.target.type==='checkbox'?e.target.checked:e.target.value);markDirty();if(/^t\.\d+\.name$/.test(d.f)){const s=e.target.closest('details')?.querySelector('summary span');if(s)s.textContent=e.target.value||'Без названия'}}
+  if(d.f!=null&&d.f!=='kind'){setPath(d.f,e.target.type==='checkbox'?e.target.checked:e.target.value);markDirty();if(/^[tc]\.\d+\.name$/.test(d.f)){const s=e.target.closest('details')?.querySelector('summary span');if(s)s.textContent=e.target.value||'Без названия'}}
   if(d.stop!=null){const m={...getPath(d.stop)};m.stop=Math.max(0,parseFloat(e.target.value)||0);setPath(d.stop,m);markDirty()}});
 $('ebody').addEventListener('change',e=>{if(e.target.dataset.f==='kind'){const k=e.target.value;draft.kind=k;
-    if(k==='stage'&&!(draft.tasks&&draft.tasks.length))draft.tasks=clone(DEF_TASKS);
+    if(k==='stage'&&!stCats(draft).length){draft.cats=clone(DEF_CATS);delete draft.tasks}
     if(k==='one'&&draft.topics.every(t=>t.qs.every(q=>!q||!q.q&&!q.m)))draft.prices=[1000,1250,1500,1750,2000];
     markDirty();drawEd();return}
   if(e.target.dataset.f==='prices'){const a=parsePrices(e.target.value);if(!a.length)alert2('Не понял цены — напишите числа через запятую, например 100, 200, 300, 400, 500');drawEd()}});
@@ -1002,8 +1031,10 @@ $('ebody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   else if(d.mark){const v=$('ebody').querySelector(`video[data-prev="${d.mark}"]`),inp=$('ebody').querySelector(`input[data-stop="${d.mark}"]`);if(!v||!inp)return;
     const t=Math.round(v.currentTime*10)/10;inp.value=t;const m={...getPath(d.mark)};m.stop=t;setPath(d.mark,m);markDirty();v.pause()}
   else if(d.tdel!=null){if(b.textContent!=='Точно удалить?'){b.textContent='Точно удалить?';return}draft.topics.splice(+d.tdel,1);markDirty();drawEd()}
-  else if(d.kadd!=null){(draft.tasks=draft.tasks||[]).push({kind:'mime',text:'',secret:false,m:null});markDirty();drawEd()}
-  else if(d.kdel!=null){if(b.textContent!=='Точно?'){b.textContent='Точно?';return}draft.tasks.splice(+d.kdel,1);markDirty();drawEd()}
+  else if(d.kadd!=null){draft.cats[+d.kadd].tasks.push({text:'',secret:false,m:null});openT.add(tab+'c'+d.kadd);markDirty();drawEd()}
+  else if(d.kdel!=null){if(b.textContent!=='Точно?'){b.textContent='Точно?';return}const [ci,ti]=d.kdel.split('.').map(Number);draft.cats[ci].tasks.splice(ti,1);markDirty();drawEd()}
+  else if(d.cadd!=null){draft.cats.push({name:'Категория '+(draft.cats.length+1),tasks:[{text:'',secret:false,m:null}]});openT.add(tab+'c'+(draft.cats.length-1));markDirty();drawEd()}
+  else if(d.cdel!=null){if(b.textContent!=='Точно удалить?'){b.textContent='Точно удалить?';return}draft.cats.splice(+d.cdel,1);markDirty();drawEd()}
   else if(d.tadd!=null){draft.topics.push({name:'Тема '+(draft.topics.length+1),qs:prices(draft).map(emptyQ)});openT.add(tab+(draft.topics.length-1));markDirty();drawEd()}
 });
 $('file').addEventListener('change',async()=>{
@@ -1070,7 +1101,7 @@ SAMPLE.push({...mk('Пример — раунд 3 «Один за всех»',10
   ['Слова',[['Как называется слово, которое читается одинаково слева направо и справа налево?','Палиндром'],['Сколько букв в русском алфавите?','33'],['Что означает слово «бариста»?','Специалист по приготовлению кофе'],['Как называется боязнь пауков?','Арахнофобия'],['Из какого языка пришло слово «ураган»?','Из языка таино (через испанский)']]],
   ['Техника',[['Кто основал Microsoft вместе с Полом Алленом?','Билл Гейтс'],['Что означает буква «W» в WWW?','World'],['В каком году вышел первый iPhone?','2007'],['Как называется первый искусственный спутник Земли?','Спутник-1'],['Какая компания создала Android до покупки Google?','Android Inc.']]]]),kind:'one',prices:[1000,1250,1500,1750,2000]},
  {id:'sample4',order:4,name:'Пример — раунд 4 «Красная или синяя»',kind:'rb',votes:3,talk:45,step:0,topics:[]},
- {id:'sample5',order:5,name:'Пример — раунд 5 «Сцена»',kind:'stage',prep:30,perf:60,mult:300,step:0,topics:[],tasks:DEF_TASKS});
+ {id:'sample5',order:5,name:'Пример — раунд 5 «Сцена»',kind:'stage',prep:30,perf:60,mult:300,step:0,topics:[],cats:DEF_CATS});
 async function loadSample(){pack.rounds=pack.rounds.concat(clone(SAMPLE).filter(r=>!pack.rounds.some(x=>x.id===r.id)));if(!pack.final)pack.final={topic:'Космос',q:'Как звали первую женщину-космонавта?',a:'Валентина Терешкова',type:'normal',m:null,am:null};await savePack();render()}
 
 /* ---------- старт ---------- */

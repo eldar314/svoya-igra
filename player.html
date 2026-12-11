@@ -79,20 +79,12 @@ async function start(){
     name=$('nm').value.trim().slice(0,24);if(!name){$('nm').focus();return}
     ls.set('svoyak-name',name);$('go').disabled=true;$('go').textContent='Подключаюсь…';
     try{const h=await R.child('host').get();if(!h.exists()){$('er').textContent='Комната не найдена — попросите у ведущего новую ссылку.';$('go').disabled=false;$('go').textContent='Войти в игру';return}
-      const ts=(await R.child('state/teams').get()).val();
-      if(Array.isArray(ts)&&ts.length){pickTeam(R,pid,ts,async k=>{await R.child('players/'+pid).update({name,team:k,at:firebase.database.ServerValue.TIMESTAMP});play(R,pid,name)});return}
       await R.child('players/'+pid).update({name,at:firebase.database.ServerValue.TIMESTAMP});play(R,pid,name)}
     catch(e){$('er').textContent='Не удалось подключиться: '+(e.message||'');$('go').disabled=false;$('go').textContent='Войти в игру'}
   };
   $('go').onclick=go;$('nm').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 
-function pickTeam(R,pid,ts,done){
-  const prev=parseInt(ls.get('svoyak-team-'+room),10);
-  app.innerHTML=`<div class="join"><h1>Ваша команда</h1><div class="teams">${ts.map((t,k)=>`<button data-k="${k}" class="${k===prev?'on':''}">${esc(t)}</button>`).join('')}</div><p id="er" class="err"></p></div>`;
-  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=async()=>{const k=+b.dataset.k;ls.set('svoyak-team-'+room,String(k));app.querySelectorAll('[data-k]').forEach(x=>x.disabled=true);b.textContent='Подключаюсь…';
-    try{await done(k)}catch(e){$('er').textContent='Не удалось: '+(e.message||'');app.querySelectorAll('[data-k]').forEach(x=>x.disabled=false)}});
-}
 function play(R,pid,name){
   app.innerHTML=`<div class="top"><b><i id="me" style="font-style:normal">${esc(name)}</i><small id="tm"></small></b><span id="sc">0</span></div><div class="mid" id="bbox"><button id="btn" aria-label="Кнопка ответа">Ждём вопрос</button><div class="msg" id="msg">Когда ведущий откроет кнопки, она станет красной.</div></div><div class="mid" id="vbox" hidden></div><div style="text-align:center"><button class="small" id="rename">Сменить имя</button><button class="small" id="reteam" hidden>Сменить команду</button></div>`;
   let S={},myGen=-1,openAt=0,lockUntil=0,timer=null,kicked=false,TN={},myTeam=null;
@@ -105,7 +97,7 @@ function play(R,pid,name){
     teamUI();draw()});
   R.child('tnames').on('value',s=>{TN=s.val()||{};teamUI();draw()});
   function teamUI(){const ts=Array.isArray(S.teams)?S.teams:null,t=$('tm'),rb=$('reteam');if(!t)return;
-    t.textContent=ts?(TN[pid]||'без команды — выберите'):'';rb.hidden=!ts}
+    t.textContent=ts?(TN[pid]||'ведущий распределит по командам'):'';rb.hidden=true}
   R.child('scores/'+pid).on('value',s=>{const v=s.val()||0;$('sc').textContent=v;$('sc').classList.toggle('neg',v<0)});
   R.child('players/'+pid).on('value',s=>{if(!s.exists()){kicked=true;draw()}else{kicked=false;const v=s.val(),n=v.name;myTeam=v.team??null;if(n){name=n;$('me').textContent=n}teamUI();draw()}});
   R.child('players/'+pid).onDisconnect().update({off:true});
@@ -119,7 +111,7 @@ function play(R,pid,name){
     const ae=document.activeElement;if(ae&&ae.id==='ans'&&vt.k==='fin'&&vt.open)return;
     const vib=()=>{try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}};
     if(vt.k==='rb'){
-      if(Array.isArray(S.teams)&&myTeam==null){vb.innerHTML=`<h2>Красная или синяя</h2><div class="msg hot">Выберите команду (кнопка внизу), чтобы голосовать.</div>`;return}
+      if(Array.isArray(S.teams)&&myTeam==null){vb.innerHTML=`<h2>Красная или синяя</h2><div class="msg hot">Ведущий ещё не распределил вас по командам.</div>`;return}
       vb.innerHTML=`<h2>${esc(vt.title||'Красная или синяя')}</h2><div class="rb"><button class="r${MV==='r'?' on':''}" data-v="r" ${vt.open?'':'disabled'}>Красная</button><button class="b${MV==='b'?' on':''}" data-v="b" ${vt.open?'':'disabled'}>Синяя</button></div>
         <div class="msg${vt.open?' hot':''}">${vt.open?(MV?'Ваш голос: '+(MV==='r'?'красная':'синяя')+'. Можно передумать, пока голосование открыто.':'Голосуйте! Не нажмёте — будете синим.'):MV?'Голосование закрыто. Ваш голос: '+(MV==='r'?'красная':'синяя')+'.':'Сейчас переговоры — голосование скоро откроется.'}</div>`;
       vb.querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>{if(!S.vote||!S.vote.open)return;vib();MV=x.dataset.v;R.child('votes/'+VID+'/'+pid).set(MV);drawVote()});return}
@@ -146,9 +138,12 @@ function play(R,pid,name){
     if(w&&w.pid===pid){b.className='win';b.textContent='Вы первый!';m.className='msg hot';m.textContent='Отвечайте!';return}
     if(w){b.textContent='Отвечает';m.textContent=(w.name||'Другой игрок')+(TN[w.pid]?' ('+TN[w.pid]+')':'')+' нажал первым';return}
     const only=S.only;
-    if(only&&!only[pid]){const mate=Object.entries(only).find(([p])=>TN[p]&&TN[p]===TN[pid]);b.textContent='Отвечает другой';m.textContent=mate?'За вашу команду отвечает '+mate[1]+'. Подсказывать нельзя!':'Сейчас отвечают другие игроки.';return}
+    if(only&&!only[pid]){const mate=Object.entries(only).find(([p])=>TN[p]&&TN[p]===TN[pid]),cap=S.onlyWhy==='cap';
+      b.textContent=cap?'Кнопка у капитана':'Отвечает другой';
+      m.textContent=cap?(mate?'Жать на кнопку будет капитан: '+mate[1]+'. Помогайте с ответом!':'Кнопка только у капитанов команд.'):mate?'За вашу команду отвечает '+mate[1]+'. Подсказывать нельзя!':'Сейчас отвечают другие игроки.';return}
+    if(out==='fs'){b.className='lock';b.textContent='Фальстарт';m.textContent=Array.isArray(S.teams)?'Фальстарт — ваша команда не отвечает на этот вопрос.':'Фальстарт — вы не отвечаете на этот вопрос.';return}
     if(out){b.textContent='Вы уже отвечали';m.textContent=Array.isArray(S.teams)?'Ваша команда уже отвечала на этот вопрос.':'На этот вопрос ответить можно только один раз.';return}
-    if(!S.open){b.textContent='Ждём вопрос';if(only&&only[pid]){m.className='msg hot';m.textContent='Вы отвечаете за команду! Ждите, когда откроются кнопки.'}else m.textContent='Когда ведущий откроет кнопки, она станет красной.';return}
+    if(!S.open){b.textContent='Ждём вопрос';if(only&&only[pid]){m.className='msg hot';m.textContent=S.onlyWhy==='cap'?'Вы капитан — кнопка у вас. Не жмите раньше времени: фальстарт выбивает всю команду!':'Вы отвечаете за команду! Ждите, когда откроются кнопки.'}else m.textContent='Когда ведущий откроет кнопки, она станет красной.';return}
     const left=waitLeft();
     if(left>0){b.textContent='Ещё чуть-чуть';m.textContent='У вас фора для других — кнопка загорится через '+Math.ceil(left/1000)+' с.';timer=setTimeout(draw,Math.min(left,250)+10);return}
     b.className='go';b.textContent='ЖМИ!';m.className='msg hot';m.textContent='Кнопки открыты';
@@ -157,7 +152,7 @@ function play(R,pid,name){
     e.preventDefault();if(kicked)return;
     const now=Date.now(),out=S.out&&S.out[pid];
     if(S.winner||out||now<lockUntil||(S.only&&!S.only[pid]))return;
-    if(!S.open||waitLeft()>0){lockUntil=now+1000;try{navigator.vibrate&&navigator.vibrate(80)}catch(err){}draw();return}
+    if(!S.open||waitLeft()>0){lockUntil=now+1000;try{navigator.vibrate&&navigator.vibrate(80)}catch(err){}if(S.q)R.child('fs/'+pid).set(S.q);draw();return}
     const gen=S.gen;
     R.child('state').transaction(cur=>{
       if(!cur||!cur.open||cur.winner||cur.gen!==gen||(cur.out&&cur.out[pid])||(cur.only&&!cur.only[pid]))return;
@@ -166,9 +161,6 @@ function play(R,pid,name){
   }
   $('btn').addEventListener('pointerdown',press);
   $('btn').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')press(e)});
-  $('reteam').onclick=()=>{const ts=Array.isArray(S.teams)?S.teams:[];if(!ts.length)return;const v=document.createElement('div');v.className='join';v.style.position='fixed';v.style.inset='0';v.style.background='var(--bg)';
-    v.innerHTML=`<h1>Ваша команда</h1><div class="teams">${ts.map((t,k)=>`<button data-k="${k}" class="${k===myTeam?'on':''}">${esc(t)}</button>`).join('')}</div><button class="small" id="cx">Отмена</button>`;document.body.appendChild(v);
-    v.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;ls.set('svoyak-team-'+room,String(k));R.child('players/'+pid).update({team:k});v.remove()});v.querySelector('#cx').onclick=()=>v.remove()};
   $('rename').onclick=()=>{const v=document.createElement('div');v.className='join';v.style.position='fixed';v.style.inset='0';v.style.background='var(--bg)';
     v.innerHTML=`<input id="nn" maxlength="24" value="${esc(name)}"><button id="ok">Сохранить</button><button class="small" id="cx">Отмена</button>`;document.body.appendChild(v);
     v.querySelector('#ok').onclick=()=>{const n=v.querySelector('#nn').value.trim().slice(0,24);if(n){name=n;ls.set('svoyak-name',n);R.child('players/'+pid).update({name:n})}v.remove()};v.querySelector('#cx').onclick=()=>v.remove()};
