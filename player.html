@@ -111,10 +111,14 @@ function play(R,pid,name){
     const ae=document.activeElement;if(ae&&ae.id==='ans'&&vt.k==='fin'&&vt.open)return;
     const vib=()=>{try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}};
     if(vt.k==='rb'){
-      if(Array.isArray(S.teams)&&myTeam==null){vb.innerHTML=`<h2>Красная или синяя</h2><div class="msg hot">Ведущий ещё не распределил вас по командам.</div>`;return}
-      vb.innerHTML=`<h2>${esc(vt.title||'Красная или синяя')}</h2><div class="rb"><button class="r${MV==='r'?' on':''}" data-v="r" ${vt.open?'':'disabled'}>Красная</button><button class="b${MV==='b'?' on':''}" data-v="b" ${vt.open?'':'disabled'}>Синяя</button></div>
-        <div class="msg${vt.open?' hot':''}">${vt.open?(MV?'Ваш голос: '+(MV==='r'?'красная':'синяя')+'. Можно передумать, пока голосование открыто.':'Голосуйте! Не нажмёте — будете синим.'):MV?'Голосование закрыто. Ваш голос: '+(MV==='r'?'красная':'синяя')+'.':'Сейчас переговоры — голосование скоро откроется.'}</div>`;
-      vb.querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>{if(!S.vote||!S.vote.open)return;vib();MV=x.dataset.v;R.child('votes/'+VID+'/'+pid).set(MV);drawVote()});return}
+      const ts=Array.isArray(S.teams);
+      if(ts&&myTeam==null){vb.innerHTML=`<h2>Красная или синяя</h2><div class="msg hot">Ведущий ещё не распределил вас по командам.</div>`;return}
+      const rv=x=>typeof x==='string'?{c:x,at:0}:x&&x.c?x:null;
+      const mine=ts?Object.entries(ALL).map(([p,a])=>[p,rv(a)]).filter(([p,a])=>a&&(p===pid||TN[p]&&TN[p]===TN[pid])).sort((a,b)=>(b[1].at||0)-(a[1].at||0))[0]:(rv(MV)?[pid,rv(MV)]:null);
+      const C=mine?mine[1].c:null,who=mine&&ts&&mine[1].by?' ('+esc(mine[1].by)+')':'',cn=C==='r'?'красная':'синяя';
+      vb.innerHTML=`<h2>${esc(vt.title||'Красная или синяя')}</h2><div class="rb"><button class="r${C==='r'?' on':''}" data-v="r" ${vt.open?'':'disabled'}>Красная</button><button class="b${C==='b'?' on':''}" data-v="b" ${vt.open?'':'disabled'}>Синяя</button></div>
+        <div class="msg${vt.open?' hot':''}">${vt.open?(C?(ts?'Выбор команды: ':'Ваш выбор: ')+cn+who+'. Можно передумать, пока голосование открыто.':(ts?'Выберите цвет за команду — засчитывается последний голос любого из вас. Не выберете — синяя.':'Выбирайте! Не нажмёте — синяя.')):C?'Голосование закрыто. '+(ts?'Выбор команды: ':'Ваш выбор: ')+cn+who+'.':'Сейчас переговоры — голосование скоро откроется.'}</div>`;
+      vb.querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>{if(!S.vote||!S.vote.open)return;vib();const v={c:x.dataset.v,by:name,at:firebase.database.ServerValue.TIMESTAMP};MV={c:v.c,by:name,at:Date.now()};ALL[pid]=MV;R.child('votes/'+VID+'/'+pid).set(v);drawVote()});return}
     if(vt.k==='stage'){const me=vt.perf&&vt.perf[pid];
       if(me){vb.innerHTML=`<h2>Выступаете вы!</h2>${vt.task?`<div class="task"><small>${esc(vt.kind)}</small>${esc(vt.task)}</div>`:''}<div class="msg">${vt.open?'Остальные вас оценивают.':vt.done?'Оценки подсчитаны.':'Готовьтесь и выступайте.'}</div>`;return}
       if(!vt.open){vb.innerHTML=`<h2>Сцена</h2><div class="msg hot">Выступает: ${esc(vt.team)}${vt.kind?' · '+esc(vt.kind):''}</div><div class="msg">${vt.done?'Оценки подсчитаны.':'После выступления здесь появятся звёзды.'}</div>`;return}
