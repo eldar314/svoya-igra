@@ -158,6 +158,13 @@ button.sc:hover{border-color:rgba(255,255,255,.4)}
 .vres li{background:rgba(0,0,0,.25);border-radius:10px;padding:8px 12px;margin:6px 0;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .vres li b{font-weight:700}
 .task{font-size:clamp(22px,4.4vw,36px);line-height:1.25;font-weight:500;margin:6px 0 14px;text-wrap:balance}
+.rbi{display:grid;gap:8px;max-width:760px;margin:0 auto 16px}
+.rbr{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:12px;align-items:center;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:14px;padding:8px 12px;text-align:left}
+.rbr b{font:400 clamp(15px,2.4vw,19px)/1.15 "Russo One",sans-serif}
+.rbt{display:grid;gap:6px}.rbt div{display:flex;flex-direction:column;align-items:center;gap:3px}
+.rbd{width:clamp(26px,4.5vw,40px);aspect-ratio:1;border-radius:50%;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25)}.rbd.r{background:#ff4d4d}.rbd.b{background:#3d8bff}
+.rbt span{font:400 clamp(14px,2.4vw,20px) "Russo One",sans-serif;white-space:nowrap}.rbt .rp{color:var(--ok)}.rbt .rm{color:#ff8080}.rbt small{font-size:11px;color:var(--gold);line-height:1.1;text-align:center}
+@media(max-width:520px){.rbr{grid-template-columns:1fr}}
 .kchip{display:inline-block;background:rgba(255,200,61,.18);color:var(--gold);border-radius:10px;padding:4px 12px;font-weight:700}
 .fans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 14px}
 .fcard{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;min-height:110px;padding:12px;border:2px solid var(--line);background:rgba(0,0,0,.3);border-radius:14px}
@@ -626,22 +633,32 @@ setInterval(()=>{const r=curR();if(G.phase!=='board'||!r||!isSpecial(r))return;c
 
 /* ---------- раунд «Красная или синяя» ---------- */
 const rbCfg=r=>({votes:nint(r.votes,3,1,9),talk:nint(r.talk,45,0,600)});
+/* суммы раунда — меняются в редакторе */
+const RBP={blue:500,red:-1000,last:-2000,one:2000,oneO:-1000,tie:-500,majB:-1000,majR:1000};
+const RBL={blue:'Все синие — каждой',red:'Все красные — каждой',last:'Все красные — последней выбравшей красную',one:'Ровно одна красная — ей',oneO:'Ровно одна красная — остальным',tie:'Ничья — всем',majB:'Больше красных — синим',majR:'Больше красных — красным'};
+const rbPts=r=>{const o={};for(const k in RBP){const v=parseInt(r&&r.pts&&r.pts[k],10);o[k]=Number.isFinite(v)?v:RBP[k]}return o};
 /* правила по всем командам сразу; cols — цвет каждой команды ('r'/'b'), возвращает очки каждой */
-function rbCalc(cols,ats){const n=cols.length,R=cols.filter(c=>c==='r').length,Bc=n-R;
+function rbCalc(cols,ats,P){P=P||RBP;const n=cols.length,R=cols.filter(c=>c==='r').length,Bc=n-R;
   if(!n)return {d:[],why:'нет команд'};
-  if(R===n){const t=(ats||[]).map(x=>x||0),last=n>1?t.indexOf(Math.max(...t)):-1;return {d:cols.map((c,u)=>u===last?-2000:-1000),why:n>1?'все красные: всем −1000, последней выбравшей красную −2000':'все красные: −1000'}}
-  if(Bc===n)return {d:cols.map(()=>500),why:'все синие: всем +500'};
-  if(R===1)return {d:cols.map(c=>c==='r'?2000:-1000),why:TM()?'ровно одна красная команда: ей +2000, остальным −1000':'ровно один красный: ему +2000, остальным −1000'};
-  if(R===Bc)return {d:cols.map(()=>-500),why:'ничья: всем −500'};
-  if(R>Bc)return {d:cols.map(c=>c==='b'?-1000:1000),why:'больше красных: синим −1000, красным +1000'};
+  if(R===n){const t=(ats||[]).map(x=>x||0),last=n>1?t.indexOf(Math.max(...t)):-1;return {d:cols.map((c,u)=>u===last?P.last:P.red),why:n>1?`все красные: всем ${sgn(P.red)}, последней выбравшей красную ${sgn(P.last)}`:`все красные: ${sgn(P.red)}`}}
+  if(Bc===n)return {d:cols.map(()=>P.blue),why:`все синие: всем ${sgn(P.blue)}`};
+  if(R===1)return {d:cols.map(c=>c==='r'?P.one:P.oneO),why:`${TM()?'ровно одна красная команда: ей':'ровно один красный: ему'} ${sgn(P.one)}, остальным ${sgn(P.oneO)}`};
+  if(R===Bc)return {d:cols.map(()=>P.tie),why:`ничья: всем ${sgn(P.tie)}`};
+  if(R>Bc)return {d:cols.map(c=>c==='b'?P.majB:P.majR),why:`больше красных: синим ${sgn(P.majB)}, красным ${sgn(P.majR)}`};
   return {d:cols.map(()=>0),why:'больше синих: ничего'}}
 const rbVote=v=>typeof v==='string'?{c:v,at:0}:v&&v.c?v:null;
 function rbColor(u){let best=null;for(const pid of unitPids(u)){const v=rbVote(VD[pid]);if(v&&(!best||(v.at||0)>=(best.at||0)))best={...v,by:v.by||G.players.find(p=>p.pid===pid)?.name||''}}return best}
+/* инфографика правил с текущими суммами: все расклады и очки каждой команды */
+function rbInfo(P){let n=U().length,ex='';if(n<2||n>6){n=4;ex='<p class="note">Пример для 4 команд.</p>'}
+  const rows=[];for(let R=0;R<=n;R++){const cols=[...Array(n)].map((x,u)=>u<R?'r':'b'),x=rbCalc(cols,cols.map((c,u)=>u),P);
+    const h=R===0?'Все синие':R===n?'Все красные':R===1?(TM()?'Одна красная':'Один красный'):R*2===n?'Ничья':R*2>n?'Больше красных':'Больше синих';
+    rows.push(`<div class="rbr"><b>${h}</b><div class="rbt" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cols.map((c,u)=>`<div><i class="rbd ${c}"></i><span class="${x.d[u]>0?'rp':x.d[u]<0?'rm':''}">${sgn(x.d[u])}</span>${R===n&&u===n-1&&n>1?'<small>нажала последней</small>':''}</div>`).join('')}</div></div>`)}
+  return `<div class="rbi">${rows.join('')}</div>${ex}`}
 const sgn=x=>x>0?'+'+x:x<0?'−'+(-x):'0';
-function rbHTML(r){const c=rbCfg(r),st=rst(r);st.step=st.step||'intro';st.n=st.n||0;
+function rbHTML(r){const c=rbCfg(r),P=rbPts(r),st=rst(r);st.step=st.step||'intro';st.n=st.n||0;
   const title=st.n===0?'Пробное голосование':`Голосование ${st.n} из ${c.votes}`;
   if(st.step==='intro')return `<div class="panel"><h2>Красная или синяя</h2><p>Пробное голосование и ${c.votes} настоящих. Перед каждым — ${c.talk} с открытых переговоров.</p>
-    <ul class="rules"><li>Каждая ${TM()?'команда':'игрок'} тайно выбирает на телефоне: 🔴 красная или 🔵 синяя.${TM()?' Голосует любой игрок команды, засчитывается последний голос.':''} Не выбрали — синяя.</li><li>Все красные — всем −1000, а ${TM()?'команде, которая':'тому, кто'} последней выбрала красную, — −2000. Все синие — всем +500.</li><li>${TM()?'Ровно одна красная команда — ей +2000, остальным −1000.':'Ровно один красный — ему +2000, остальным −1000.'}</li><li>Ничья — всем −500. Больше красных — синим −1000, красным +1000. Больше синих — ничего.</li></ul>
+    <ul class="rules"><li>Каждая ${TM()?'команда':'игрок'} тайно выбирает на телефоне: 🔴 красная или 🔵 синяя.${TM()?' Голосует любой игрок команды, засчитывается последний голос.':''} Не выбрали — синяя.</li></ul>${rbInfo(P)}
     <div class="row2"><button class="big" data-rb="talk">Начать пробное голосование</button></div></div>`;
   if(st.step==='talk')return `<div class="panel"><h2>${title}</h2><p>Открытые переговоры — договаривайтесь!</p>${cdHTML(st)}<div class="row2"><button class="big" data-rb="vote">Голосовать сейчас</button></div></div>`;
   if(st.step==='vote')return `<div class="panel"><h2>${title}</h2><p>Выбирайте на телефонах: 🔴 или 🔵. Выбор тайный, до вскрытия можно передумать.</p><div class="banner" style="font-size:clamp(24px,5vw,40px)" id="vlive">${liveHTML()}</div><div class="row2"><button class="big" data-rb="res">Вскрыть голоса</button></div></div>`;
@@ -655,7 +672,7 @@ function rbAct(a){const r=curR();if(!r||rKind(r)!=='rb')return;const c=rbCfg(r),
   if(a==='talk'){st.step='talk';st.res=null;st.applied=false;st.pl=null;st.end=Date.now()+c.talk*1000;setVote({k:'rb',id:vid('rb'+st.n+'-'),open:false,title:title()});if(!c.talk){st.end=0;return rbAct('vote')}}
   else if(a==='vote'){st.step='vote';st.end=0;setVote({...(G.vote||{k:'rb',id:vid('rb'+st.n+'-'),title:title()}),open:true})}
   else if(a==='revote'){st.step='vote';st.res=null;st.end=0;setVote({k:'rb',id:vid('rb'+st.n+'-'),open:true,title:title()})}
-  else if(a==='res'){if(st.step!=='vote')return;const vs=U().map((p,u)=>rbColor(u)),cols=vs.map(v=>v&&v.c==='r'?'r':'b'),x=rbCalc(cols,vs.map(v=>v?v.at||0:0));
+  else if(a==='res'){if(st.step!=='vote')return;const vs=U().map((p,u)=>rbColor(u)),cols=vs.map(v=>v&&v.c==='r'?'r':'b'),x=rbCalc(cols,vs.map(v=>v?v.at||0:0),rbPts(r));
     st.res={why:x.why,rows:U().map((p,u)=>({u,name:p.name,c:cols[u],by:vs[u]?vs[u].by:'',d:x.d[u]||0}))};
     st.step='res';setVote({...G.vote,open:false})}
   else if(a==='apply'){if(st.applied||!st.res)return;st.applied=true;const grp=vid('g');
@@ -1037,7 +1054,9 @@ function drawEd(){
   else{const r=draft,k=rKind(r);
     const top=`<div class="two"><div><label>Название раунда</label><input data-f="name" value="${esc(r.name)}"></div><div><label>Тип раунда</label><select data-f="kind">${Object.entries(KINDS).map(([x,n])=>`<option value="${x}" ${k===x?'selected':''}>${n}</option>`).join('')}</select></div></div>`;
     if(k==='rb'){const c=rbCfg(r);b.innerHTML=top+`<div class="two"><div><label>Настоящих голосований (плюс одно пробное)</label><input data-f="votes" type="number" inputmode="numeric" min="1" max="9" value="${c.votes}"></div><div><label>Переговоры перед голосованием, с</label><input data-f="talk" type="number" inputmode="numeric" min="0" value="${c.talk}"></div></div>
-      <p class="note">Вопросы не нужны. Каждая команда тайно выбирает цвет на телефонах (нужен Firebase; голосует любой игрок команды, засчитывается последний голос). Правила считаются по всем командам: все красные — всем −1000, последней выбравшей красную −2000; все синие — всем +500; ровно одна красная — ей +2000, остальным −1000; ничья — всем −500; больше красных (например, 3 против 1) — синим −1000, красным +1000; больше синих — ничего; не выбрали — синяя.</p>`}
+      <p class="note">Вопросы не нужны. Каждая команда тайно выбирает цвет на телефонах (нужен Firebase; голосует любой игрок команды, засчитывается последний голос). Правила считаются по всем командам; больше синих — ничего; не выбрали — синяя. Суммы ниже можно менять, если очки покажутся слишком большими (минус пишите со знаком «-»).</p>
+      <div class="two">${Object.keys(RBP).map(k=>`<div><label>${RBL[k]}</label><input data-f="pts.${k}" type="number" inputmode="numeric" step="100" value="${rbPts(r)[k]}"></div>`).join('')}</div>
+      <div class="row2"><button data-rbx="0.5">Все суммы ×½</button><button data-rbx="2">Все суммы ×2</button><button data-rbx="0">Вернуть как было</button></div>`}
     else if(k==='stage'){const c=stCfg(r);if(!Array.isArray(draft.cats)){draft.cats=clone(stCats(draft));delete draft.tasks}b.innerHTML=top+`<div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><label>Подготовка, с</label><input data-f="prep" type="number" inputmode="numeric" value="${c.prep}"></div><div><label>Выступление, с</label><input data-f="perf" type="number" inputmode="numeric" value="${c.perf}"></div><div><label>Очки = средняя ×</label><input data-f="mult" type="number" inputmode="numeric" value="${c.mult}"></div></div>
       <p class="note">Команда выбирает категорию, задание в ней тянется случайно, без повторов, пока не вытянут все. Секретное задание на табло не показывается — его видят выступающие на телефонах и вы на пульте.</p>
       ${draft.cats.map((ct,ci)=>`<details data-ti="c${ci}" ${openT.has(tab+'c'+ci)?'open':''}><summary><span>${esc(ct.name)||'Без названия'} · ${ct.tasks.length}</span></summary><div class="inner"><label>Название категории</label><input data-f="c.${ci}.name" value="${esc(ct.name)}">
@@ -1051,11 +1070,13 @@ function drawEd(){
 }
 $('ebody').addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'){const k=tab+d.dataset.ti;d.open?openT.add(k):openT.delete(k)}},true);
 function getPath(path){if(tab==='final')return draft[path.replace(/^\./,'')];const p=path.split('.');if(p[0]==='c'){const c=draft.cats[+p[1]];return p.length===3?c[p[2]]:(c.tasks[+p[2]]||{})[p[3]]}if(p[0]==='t'){const t=draft.topics[+p[1]];return p.length===3?t[p[2]]:(t.qs[+p[2]]||{})[p[3]]}return draft[p[0]]}
+const v0=v=>String(v??'').replace(/[−–]/g,'-');
 function setPath(path,v){
   if(tab==='final'){draft[path.replace(/^\./,'')]=v;return}
   const p=path.split('.');
   if(p[0]==='c'){const c=draft.cats[+p[1]];if(!c)return;if(p.length===3)c[p[2]]=v;else if(c.tasks[+p[2]])c.tasks[+p[2]][p[3]]=v;return}
   if(p[0]==='t'){const t=draft.topics[+p[1]];if(p.length===3)t[p[2]]=v;else{t.qs[+p[2]]={...emptyQ(),...t.qs[+p[2]]};t.qs[+p[2]][p[3]]=v}}
+  else if(p[0]==='pts'){const x=parseInt(v0(v),10);draft.pts={...(draft.pts||{})};if(Number.isFinite(x))draft.pts[p[1]]=x;else delete draft.pts[p[1]]}
   else if(p[0]==='prices'){const a=parsePrices(v);if(a.length)draft.prices=a}
   else draft[p[0]]=v;
 }
@@ -1078,6 +1099,7 @@ $('ebody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   else if(d.kdel!=null){if(b.textContent!=='Точно?'){b.textContent='Точно?';return}const [ci,ti]=d.kdel.split('.').map(Number);draft.cats[ci].tasks.splice(ti,1);markDirty();drawEd()}
   else if(d.cadd!=null){draft.cats.push({name:'Категория '+(draft.cats.length+1),tasks:[{text:'',secret:false,m:null}]});openT.add(tab+'c'+(draft.cats.length-1));markDirty();drawEd()}
   else if(d.cdel!=null){if(b.textContent!=='Точно удалить?'){b.textContent='Точно удалить?';return}draft.cats.splice(+d.cdel,1);markDirty();drawEd()}
+  else if(d.rbx!=null){const x=+d.rbx,P=rbPts(draft);draft.pts={};if(x)for(const k in P)draft.pts[k]=Math.round(P[k]*x/10)*10;markDirty();drawEd()}
   else if(d.tadd!=null){draft.topics.push({name:'Тема '+(draft.topics.length+1),qs:prices(draft).map(emptyQ)});openT.add(tab+(draft.topics.length-1));markDirty();drawEd()}
 });
 $('file').addEventListener('change',async()=>{
