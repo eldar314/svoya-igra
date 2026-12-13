@@ -208,7 +208,7 @@ button.sc:hover{border-color:rgba(255,255,255,.4)}
 <div class="ov" id="uov" role="dialog" aria-modal="true"><div class="card ed" id="ubox" style="width:min(520px,100%)"></div></div>
 <div id="toast"></div>
 <input type="file" id="file" accept="image/*,audio/*,video/*" hidden>
-<input type="file" id="zfile" accept=".zip,application/zip" hidden>
+<input type="file" id="zfile" accept=".zip,.siq,application/zip" hidden>
 
 <script>
 {
@@ -237,7 +237,7 @@ const mGet=k=>tx('media','readonly',s=>s.get(k)),mSet=(k,b)=>tx('media','readwri
 let pack={rounds:[],final:null};
 const urls=new Map();
 async function savePack(){try{await kvSet('pack',clone(pack))}catch(e){alert2('Не удалось сохранить: '+(e&&e.message||'память браузера заполнена'))}}
-function allMedia(p){const out=[];const add=m=>{if(m&&m.mid)out.push(m)};for(const r of p.rounds||[]){for(const t of r.topics||[])for(const q of t.qs){add(q.m);add(q.am)}for(const k of r.tasks||[])add(k.m);for(const c of r.cats||[])for(const k of c.tasks||[])add(k.m)}if(p.final){add(p.final.m);add(p.final.am)}return out}
+function allMedia(p){const out=[];const add=m=>{if(m&&m.mid)out.push(m)};for(const r of p.rounds||[]){for(const t of r.topics||[])for(const q of t.qs){add(q.m);add(q.am)}for(const k of r.tasks||[])add(k.m);for(const c of r.cats||[])for(const k of c.tasks||[])add(k.m)}if(p.final){add(p.final.m);add(p.final.am)}for(const f of p.finals||[]){add(f.m);add(f.am)}return out}
 async function loadUrls(){for(const m of allMedia(pack)){if(urls.has(m.mid))continue;const b=await mGet(m.mid);if(b)urls.set(m.mid,URL.createObjectURL(b))}}
 
 /* ---------- игра ---------- */
@@ -437,7 +437,7 @@ const surAt=(r,ti,i)=>G.surOn&&G.sur[r.id]&&G.sur[r.id].cells[ti+'-'+i]||null;
 function renderMain(){
   const m=$('main'),rs=rounds();
   if(G.phase==='final'){m.innerHTML=finalHTML();wireFinal();return}
-  if(!rs.length){m.innerHTML=`<div class="panel"><h2>Пакет пуст</h2><p>Добавьте раунды, темы и вопросы в редакторе, загрузите пакет из файла или пример.</p><div class="row2"><button class="big" data-act="edit">Открыть редактор</button><button data-act="sample">Загрузить пример</button><button data-act="import">Загрузить из файла</button></div></div>`;return}
+  if(!rs.length){m.innerHTML=`<div class="panel"><h2>Пакет пуст</h2><p>Добавьте раунды, темы и вопросы в редакторе, загрузите пакет из файла или пример.</p><div class="row2"><button class="big" data-act="edit">Открыть редактор</button><button data-act="sample">Загрузить пример</button><button data-act="import">Загрузить из файла (.zip или SIGame .siq)</button></div></div>`;return}
   if(G.ri>=rs.length)G.ri=rs.length-1;
   const r=rs[G.ri],pr=prices(r);
   if(rKind(r)==='rb'){m.innerHTML=rbHTML(r);return}
@@ -1050,7 +1050,7 @@ function qEd(q,pre,priceTxt,withType){
 let openT=new Set();
 function drawEd(){
   drawTabs();const b=$('ebody');
-  if(tab==='final')b.innerHTML=`<p class="note">Финал — один вопрос. Играют те, у кого счёт больше нуля; каждый тайно ставит часть своих очков.</p><label>Тема финала</label><input data-f="topic" value="${esc(draft.topic)}">${qEd(draft,'',"Финальный вопрос",false)}`;
+  if(tab==='final')b.innerHTML=`<p class="note">Финал — один вопрос. Каждая команда тайно ставит часть своих очков.</p>${pack.finals&&pack.finals.length>1?`<label>Темы финала из пакета SIGame — выберите одну</label><select data-fpick><option value="">— выбрать —</option>${pack.finals.map((f,i)=>`<option value="${i}" ${f.topic===draft.topic&&f.a===draft.a?'selected':''}>${esc(f.topic)}${f.q?': '+esc(f.q.slice(0,50)):''}</option>`).join('')}</select>`:''}<label>Тема финала</label><input data-f="topic" value="${esc(draft.topic)}">${qEd(draft,'',"Финальный вопрос",false)}`;
   else{const r=draft,k=rKind(r);
     const top=`<div class="two"><div><label>Название раунда</label><input data-f="name" value="${esc(r.name)}"></div><div><label>Тип раунда</label><select data-f="kind">${Object.entries(KINDS).map(([x,n])=>`<option value="${x}" ${k===x?'selected':''}>${n}</option>`).join('')}</select></div></div>`;
     if(k==='rb'){const c=rbCfg(r);b.innerHTML=top+`<div class="two"><div><label>Настоящих голосований (плюс одно пробное)</label><input data-f="votes" type="number" inputmode="numeric" min="1" max="9" value="${c.votes}"></div><div><label>Переговоры перед голосованием, с</label><input data-f="talk" type="number" inputmode="numeric" min="0" value="${c.talk}"></div></div>
@@ -1066,7 +1066,7 @@ function drawEd(){
     else b.innerHTML=top+`<label>Цены через запятую (сколько цен — столько вопросов в теме)</label><input data-f="prices" inputmode="numeric" value="${esc(prices(r).join(', '))}">
     ${r.topics.map((t,ti)=>`<details data-ti="${ti}" ${openT.has(tab+ti)||r.topics.length<2?'open':''}><summary><span>${esc(t.name)||'Без названия'}</span></summary><div class="inner"><label>Название темы</label><input data-f="t.${ti}.name" value="${esc(t.name)}">${prices(r).map((pv,i)=>qEd({...emptyQ(),...(t.qs[i]||{})},'t.'+ti+'.'+i,pv,true)).join('')}<div class="row2"><button class="del" data-tdel="${ti}">Удалить тему</button></div></div></details>`).join('')}
     <div class="row2"><button data-tadd ${r.topics.length>=8?'disabled':''}>+ Тема</button></div>`;}
-  $('efoot').innerHTML=`<button class="big" data-esave>${dirty?'Сохранить':'Сохранено'}</button>${tab!=='final'?'<button class="del" data-rdel>Удалить раунд</button>':''}<button data-export>Сохранить в файл</button><button data-import>Загрузить файл</button><button data-eclose>Закрыть</button>`;
+  $('efoot').innerHTML=`<button class="big" data-esave>${dirty?'Сохранить':'Сохранено'}</button>${tab!=='final'?'<button class="del" data-rdel>Удалить раунд</button>':''}<button data-export>Сохранить в файл</button><button data-import>Загрузить файл (.zip / .siq)</button><button data-eclose>Закрыть</button>`;
 }
 $('ebody').addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'){const k=tab+d.dataset.ti;d.open?openT.add(k):openT.delete(k)}},true);
 function getPath(path){if(tab==='final')return draft[path.replace(/^\./,'')];const p=path.split('.');if(p[0]==='c'){const c=draft.cats[+p[1]];return p.length===3?c[p[2]]:(c.tasks[+p[2]]||{})[p[3]]}if(p[0]==='t'){const t=draft.topics[+p[1]];return p.length===3?t[p[2]]:(t.qs[+p[2]]||{})[p[3]]}return draft[p[0]]}
@@ -1084,7 +1084,7 @@ function markDirty(){if(!dirty){dirty=true;const s=$('efoot').querySelector('[da
 $('ebody').addEventListener('input',e=>{const d=e.target.dataset;
   if(d.f!=null&&d.f!=='kind'){setPath(d.f,e.target.type==='checkbox'?e.target.checked:e.target.value);markDirty();if(/^[tc]\.\d+\.name$/.test(d.f)){const s=e.target.closest('details')?.querySelector('summary span');if(s)s.textContent=e.target.value||'Без названия'}}
   if(d.stop!=null){const m={...getPath(d.stop)};m.stop=Math.max(0,parseFloat(e.target.value)||0);setPath(d.stop,m);markDirty()}});
-$('ebody').addEventListener('change',e=>{if(e.target.dataset.f==='kind'){const k=e.target.value;draft.kind=k;
+$('ebody').addEventListener('change',e=>{if(e.target.dataset.fpick!=null){const f=pack.finals&&pack.finals[+e.target.value];if(f){draft={...clone(f)};markDirty();drawEd()}return}if(e.target.dataset.f==='kind'){const k=e.target.value;draft.kind=k;
     if(k==='stage'&&!stCats(draft).length){draft.cats=clone(DEF_CATS);delete draft.tasks}
     markDirty();drawEd();return}
   if(e.target.dataset.f==='prices'){const a=parsePrices(e.target.value);if(!a.length)alert2('Не понял цены — напишите числа через запятую, например 100, 200, 300, 400, 500');drawEd()}});
@@ -1138,14 +1138,57 @@ async function exportPack(btn){
 }
 $('zfile').addEventListener('change',async()=>{
   const f=$('zfile').files[0];if(!f)return;
-  try{await loadJS(ZIPJS);const z=await JSZip.loadAsync(f);const pj=z.file('pack.json');if(!pj)throw new Error('В архиве нет pack.json');
+  try{await loadJS(ZIPJS);const z=await JSZip.loadAsync(f);if(z.file('content.xml'))return await importSiq(z);const pj=z.file('pack.json');if(!pj)throw new Error('В архиве нет pack.json');
     const p=JSON.parse(await pj.async('string'));if(!p||!Array.isArray(p.rounds))throw new Error('Неверный формат');
     for(const m of allMedia(p)){const e=z.file('media/'+m.mid);if(!e)continue;const b=new Blob([await e.async('arraybuffer')],{type:m.type||''});await mSet(m.mid,b);if(urls.has(m.mid))URL.revokeObjectURL(urls.get(m.mid));urls.set(m.mid,URL.createObjectURL(b))}
-    pack={rounds:p.rounds,final:p.final||null};await savePack();G.used={};G.ri=0;G.phase='board';G.fin=null;G.rs={};setVote(null);render();
+    pack={rounds:p.rounds,final:p.final||null,finals:p.finals||null};await savePack();G.used={};G.ri=0;G.phase='board';G.fin=null;G.rs={};setVote(null);render();
     if($('eov').classList.contains('on'))selectTab(rounds()[0]?.id||'final');
     alert2('Пакет загружен: '+p.rounds.length+' раунд(ов).')}
   catch(e){alert2('Не удалось открыть пакет: '+(e.message||''))}
 });
+
+/* ---------- пакет SIGame (.siq) ----------
+   обычные раунды пакета заменяют раунды-табло, «Красная или синяя» и «Сцена» остаются; темы финала — на выбор в редакторе */
+const SIQT={sec:'cat',secret:'cat',secretPublicPrice:'cat',secretNoQuestion:'cat',cat:'cat',bagcat:'cat',stake:'auction',auction:'auction'};
+const EXT={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',svg:'image/svg+xml',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',aac:'audio/aac',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',m4v:'video/mp4'};
+async function importSiq(z){
+  const xml=new DOMParser().parseFromString(await z.file('content.xml').async('string'),'application/xml');
+  if(xml.getElementsByTagName('parsererror').length)throw new Error('content.xml не читается');
+  const kids=(el,n)=>el?[...el.children].filter(x=>x.localName===n):[],kid=(el,n)=>kids(el,n)[0]||null,all=(el,n)=>el?[...el.getElementsByTagName('*')].filter(x=>x.localName===n):[];
+  /* файлы в архиве лежат с %-кодированными именами */
+  const files={};z.forEach((path,e)=>{if(e.dir)return;let n=path.split('/').pop();try{n=decodeURIComponent(n)}catch(err){}files[n.toLowerCase()]=e;files[path.split('/').pop().toLowerCase()]=e});
+  const got={};let miss=0,nm=0;
+  async function media(name,kind){name=String(name||'').trim().replace(/^@/,'');if(!name)return null;const key=name.toLowerCase();
+    if(got[key])return got[key];const e=files[key]||files[encodeURIComponent(name).toLowerCase()];if(!e){miss++;return null}
+    const ext=name.split('.').pop().toLowerCase(),type=EXT[ext]||(kind==='image'?'image/jpeg':kind==='audio'?'audio/mpeg':kind==='video'?'video/mp4':'');if(!kindOf(type))return null;
+    const b=new Blob([await e.async('arraybuffer')],{type}),mid='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await mSet(mid,b);urls.set(mid,URL.createObjectURL(b));nm++;return got[key]={mid,kind:kindOf(type),type,name}}
+  /* содержимое: v5 — param name="question"/"answer" с item; v4 — scenario с atom (после marker — ответ) */
+  async function readQ(qe){const out={...emptyQ()};const txt=[],atxt=[];
+    const ra=kid(kid(qe,'right'),'answer');out.a=ra?ra.textContent.trim():'';
+    const tp=qe.getAttribute('type')||kid(qe,'type')?.getAttribute('name')||'';out.type=SIQT[tp]||'normal';
+    const add=async(items,isA)=>{for(const it of items){const t=it.getAttribute('type')||'text',v=it.textContent;
+      if(t==='text'||t==='say'){if(v.trim())(isA?atxt:txt).push(v.trim())}
+      else if(t==='image'||t==='audio'||t==='voice'||t==='video'){const m=await media(v,t==='voice'?'audio':t);if(m){if(isA){if(!out.am)out.am=m}else if(!out.m)out.m=m}}}};
+    const ps=kid(qe,'params');
+    if(ps){for(const p of kids(ps,'param')){const n=p.getAttribute('name');if(n==='question')await add(kids(p,'item'),false);else if(n==='answer')await add(kids(p,'item'),true)}}
+    const sc=kid(qe,'scenario');
+    if(sc){let isA=false;for(const a of kids(sc,'atom')){const t=a.getAttribute('type')||'text';if(t==='marker'){isA=true;continue}const v=a.textContent;
+      if(t==='text'||t==='say'){if(v.trim())(isA?atxt:txt).push(v.trim())}else if(['image','audio','voice','video'].includes(t)){const m=await media(v,t==='voice'?'audio':t);if(m){if(isA){if(!out.am)out.am=m}else if(!out.m)out.m=m}}}}
+    out.q=txt.join(' ');if(!out.a&&atxt.length)out.a=atxt.join(' ');else if(atxt.length)out.a+=' ('+atxt.join(' ')+')';return out}
+  const board=[],finals=[];let k=0;
+  for(const rd of all(xml,'round')){const isF=rd.getAttribute('type')==='final';const themes=all(rd,'theme');
+    if(isF){for(const th of themes){const q=all(th,'question')[0];if(q)finals.push({topic:th.getAttribute('name')||'',...(await readQ(q)),type:'normal'})}continue}
+    const qs0=all(themes[0],'question'),pr=qs0.map(q=>parseInt(q.getAttribute('price'),10)||0).filter(x=>x>0);
+    const r={id:'s'+Date.now().toString(36)+(k++),order:k,name:rd.getAttribute('name')||'Раунд '+k,prices:pr.length?pr:[100,200,300,400,500],topics:[]};r.step=r.prices[0];
+    for(const th of themes){const qs=all(th,'question');const t={name:th.getAttribute('name')||'',qs:[]};for(let i=0;i<r.prices.length;i++)t.qs.push(qs[i]?await readQ(qs[i]):emptyQ());r.topics.push(t)}
+    if(r.topics.length)board.push(r)}
+  if(!board.length&&!finals.length)throw new Error('В пакете нет раундов');
+  const keep=rounds().filter(isSpecial);let o=board.length;keep.forEach(r=>r.order=++o);
+  pack={rounds:[...board,...keep],final:finals[0]||pack.final||null,finals:finals.length>1?finals:null};await savePack();
+  G.used={};G.ri=0;G.phase='board';G.fin=null;G.rs={};G.sur={};setVote(null);render();
+  if($('eov').classList.contains('on'))selectTab(rounds()[0]?.id||'final');
+  alert2(`Пакет SIGame загружен: ${board.length} раунд(ов) с табло${keep.length?', «Красная или синяя» и «Сцена» оставлены':''}${finals.length>1?`, ${finals.length} тем финала — выберите тему в редакторе на вкладке «Финал»`:''}. Файлов: ${nm}${miss?`, не найдено: ${miss}`:''}.`)}
 
 /* ---------- пример ---------- */
 const mk=(name,step,order,topics)=>({id:'sample'+order,order,name,step,topics:topics.map(([n,qs])=>({name:n,qs:qs.map(([q,a,type])=>({q,a,type:type||'normal',m:null,am:null}))}))});
