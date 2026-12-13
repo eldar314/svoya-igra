@@ -627,9 +627,9 @@ setInterval(()=>{const r=curR();if(G.phase!=='board'||!r||!isSpecial(r))return;c
 /* ---------- раунд «Красная или синяя» ---------- */
 const rbCfg=r=>({votes:nint(r.votes,3,1,9),talk:nint(r.talk,45,0,600)});
 /* правила по всем командам сразу; cols — цвет каждой команды ('r'/'b'), возвращает очки каждой */
-function rbCalc(cols){const n=cols.length,R=cols.filter(c=>c==='r').length,Bc=n-R;
+function rbCalc(cols,ats){const n=cols.length,R=cols.filter(c=>c==='r').length,Bc=n-R;
   if(!n)return {d:[],why:'нет команд'};
-  if(R===n)return {d:cols.map(()=>-1000),why:'все красные: всем −1000'};
+  if(R===n){const t=(ats||[]).map(x=>x||0),last=n>1?t.indexOf(Math.max(...t)):-1;return {d:cols.map((c,u)=>u===last?-2000:-1000),why:n>1?'все красные: всем −1000, последней выбравшей красную −2000':'все красные: −1000'}}
   if(Bc===n)return {d:cols.map(()=>500),why:'все синие: всем +500'};
   if(R===1)return {d:cols.map(c=>c==='r'?2000:-1000),why:TM()?'ровно одна красная команда: ей +2000, остальным −1000':'ровно один красный: ему +2000, остальным −1000'};
   if(R===Bc)return {d:cols.map(()=>-500),why:'ничья: всем −500'};
@@ -641,7 +641,7 @@ const sgn=x=>x>0?'+'+x:x<0?'−'+(-x):'0';
 function rbHTML(r){const c=rbCfg(r),st=rst(r);st.step=st.step||'intro';st.n=st.n||0;
   const title=st.n===0?'Пробное голосование':`Голосование ${st.n} из ${c.votes}`;
   if(st.step==='intro')return `<div class="panel"><h2>Красная или синяя</h2><p>Пробное голосование и ${c.votes} настоящих. Перед каждым — ${c.talk} с открытых переговоров.</p>
-    <ul class="rules"><li>Каждая ${TM()?'команда':'игрок'} тайно выбирает на телефоне: 🔴 красная или 🔵 синяя.${TM()?' Голосует любой игрок команды, засчитывается последний голос.':''} Не выбрали — синяя.</li><li>Все красные — всем −1000. Все синие — всем +500.</li><li>${TM()?'Ровно одна красная команда — ей +2000, остальным −1000.':'Ровно один красный — ему +2000, остальным −1000.'}</li><li>Ничья — всем −500. Больше красных — синим −1000, красным +1000. Больше синих — ничего.</li></ul>
+    <ul class="rules"><li>Каждая ${TM()?'команда':'игрок'} тайно выбирает на телефоне: 🔴 красная или 🔵 синяя.${TM()?' Голосует любой игрок команды, засчитывается последний голос.':''} Не выбрали — синяя.</li><li>Все красные — всем −1000, а ${TM()?'команде, которая':'тому, кто'} последней выбрала красную, — −2000. Все синие — всем +500.</li><li>${TM()?'Ровно одна красная команда — ей +2000, остальным −1000.':'Ровно один красный — ему +2000, остальным −1000.'}</li><li>Ничья — всем −500. Больше красных — синим −1000, красным +1000. Больше синих — ничего.</li></ul>
     <div class="row2"><button class="big" data-rb="talk">Начать пробное голосование</button></div></div>`;
   if(st.step==='talk')return `<div class="panel"><h2>${title}</h2><p>Открытые переговоры — договаривайтесь!</p>${cdHTML(st)}<div class="row2"><button class="big" data-rb="vote">Голосовать сейчас</button></div></div>`;
   if(st.step==='vote')return `<div class="panel"><h2>${title}</h2><p>Выбирайте на телефонах: 🔴 или 🔵. Выбор тайный, до вскрытия можно передумать.</p><div class="banner" style="font-size:clamp(24px,5vw,40px)" id="vlive">${liveHTML()}</div><div class="row2"><button class="big" data-rb="res">Вскрыть голоса</button></div></div>`;
@@ -655,7 +655,7 @@ function rbAct(a){const r=curR();if(!r||rKind(r)!=='rb')return;const c=rbCfg(r),
   if(a==='talk'){st.step='talk';st.res=null;st.applied=false;st.pl=null;st.end=Date.now()+c.talk*1000;setVote({k:'rb',id:vid('rb'+st.n+'-'),open:false,title:title()});if(!c.talk){st.end=0;return rbAct('vote')}}
   else if(a==='vote'){st.step='vote';st.end=0;setVote({...(G.vote||{k:'rb',id:vid('rb'+st.n+'-'),title:title()}),open:true})}
   else if(a==='revote'){st.step='vote';st.res=null;st.end=0;setVote({k:'rb',id:vid('rb'+st.n+'-'),open:true,title:title()})}
-  else if(a==='res'){if(st.step!=='vote')return;const vs=U().map((p,u)=>rbColor(u)),cols=vs.map(v=>v&&v.c==='r'?'r':'b'),x=rbCalc(cols);
+  else if(a==='res'){if(st.step!=='vote')return;const vs=U().map((p,u)=>rbColor(u)),cols=vs.map(v=>v&&v.c==='r'?'r':'b'),x=rbCalc(cols,vs.map(v=>v?v.at||0:0));
     st.res={why:x.why,rows:U().map((p,u)=>({u,name:p.name,c:cols[u],by:vs[u]?vs[u].by:'',d:x.d[u]||0}))};
     st.step='res';setVote({...G.vote,open:false})}
   else if(a==='apply'){if(st.applied||!st.res)return;st.applied=true;const grp=vid('g');
@@ -1037,7 +1037,7 @@ function drawEd(){
   else{const r=draft,k=rKind(r);
     const top=`<div class="two"><div><label>Название раунда</label><input data-f="name" value="${esc(r.name)}"></div><div><label>Тип раунда</label><select data-f="kind">${Object.entries(KINDS).map(([x,n])=>`<option value="${x}" ${k===x?'selected':''}>${n}</option>`).join('')}</select></div></div>`;
     if(k==='rb'){const c=rbCfg(r);b.innerHTML=top+`<div class="two"><div><label>Настоящих голосований (плюс одно пробное)</label><input data-f="votes" type="number" inputmode="numeric" min="1" max="9" value="${c.votes}"></div><div><label>Переговоры перед голосованием, с</label><input data-f="talk" type="number" inputmode="numeric" min="0" value="${c.talk}"></div></div>
-      <p class="note">Вопросы не нужны. Каждая команда тайно выбирает цвет на телефонах (нужен Firebase; голосует любой игрок команды, засчитывается последний голос). Правила считаются по всем командам: все красные — всем −1000; все синие — всем +500; ровно одна красная — ей +2000, остальным −1000; ничья — всем −500; больше красных (например, 3 против 1) — синим −1000, красным +1000; больше синих — ничего; не выбрали — синяя.</p>`}
+      <p class="note">Вопросы не нужны. Каждая команда тайно выбирает цвет на телефонах (нужен Firebase; голосует любой игрок команды, засчитывается последний голос). Правила считаются по всем командам: все красные — всем −1000, последней выбравшей красную −2000; все синие — всем +500; ровно одна красная — ей +2000, остальным −1000; ничья — всем −500; больше красных (например, 3 против 1) — синим −1000, красным +1000; больше синих — ничего; не выбрали — синяя.</p>`}
     else if(k==='stage'){const c=stCfg(r);if(!Array.isArray(draft.cats)){draft.cats=clone(stCats(draft));delete draft.tasks}b.innerHTML=top+`<div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><label>Подготовка, с</label><input data-f="prep" type="number" inputmode="numeric" value="${c.prep}"></div><div><label>Выступление, с</label><input data-f="perf" type="number" inputmode="numeric" value="${c.perf}"></div><div><label>Очки = средняя ×</label><input data-f="mult" type="number" inputmode="numeric" value="${c.mult}"></div></div>
       <p class="note">Команда выбирает категорию, задание в ней тянется случайно, без повторов, пока не вытянут все. Секретное задание на табло не показывается — его видят выступающие на телефонах и вы на пульте.</p>
       ${draft.cats.map((ct,ci)=>`<details data-ti="c${ci}" ${openT.has(tab+'c'+ci)?'open':''}><summary><span>${esc(ct.name)||'Без названия'} · ${ct.tasks.length}</span></summary><div class="inner"><label>Название категории</label><input data-f="c.${ci}.name" value="${esc(ct.name)}">
