@@ -87,7 +87,7 @@ async function start(){
 
 function play(R,pid,name){
   app.innerHTML=`<div class="top"><b><i id="me" style="font-style:normal">${esc(name)}</i><small id="tm"></small></b><span id="sc">0</span></div><div class="mid" id="bbox"><button id="btn" aria-label="Кнопка ответа">Ждём вопрос</button><div class="msg" id="msg">Когда ведущий откроет кнопки, она станет красной.</div></div><div class="mid" id="vbox" hidden></div><div style="text-align:center"><button class="small" id="rename">Сменить имя</button><button class="small" id="reteam" hidden>Сменить команду</button></div>`;
-  let S={},myGen=-1,openAt=0,lockUntil=0,timer=null,kicked=false,TN={},myTeam=null;
+  let S={},myGen=-1,openAt=0,lockUntil=0,early=false,timer=null,kicked=false,TN={},myTeam=null;
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}});
   let VID=null,vRef=null,MV=null,ALL={},draft='';
@@ -134,7 +134,7 @@ function play(R,pid,name){
     b.className='';m.className='msg';
     if(kicked){b.textContent='Войти заново';b.className='';m.textContent='Ведущий убрал вас из игры. Если это ошибка — нажмите кнопку, чтобы войти заново.';return}
     const out=S.out&&S.out[pid],w=S.winner,now=Date.now();
-    if(now<lockUntil){b.className='lock';b.textContent='Рано!';m.textContent='Фальстарт — подождите секунду.';timer=setTimeout(draw,lockUntil-now+20);return}
+    if(now<lockUntil){b.className='lock';b.textContent='Рано!';m.textContent=early?'Ваша кнопка ещё не загорелась — подождите секунду.':'Фальстарт — подождите секунду.';timer=setTimeout(draw,lockUntil-now+20);return}
     if(w&&w.pid===pid){b.className='win';b.textContent='Вы первый!';m.className='msg hot';m.textContent='Отвечайте!';return}
     if(w){b.textContent='Отвечает';m.textContent=(w.name||'Другой игрок')+(TN[w.pid]?' ('+TN[w.pid]+')':'')+' нажал первым';return}
     const only=S.only;
@@ -152,7 +152,7 @@ function play(R,pid,name){
     e.preventDefault();if(kicked){location.reload();return}
     const now=Date.now(),out=S.out&&S.out[pid];
     if(S.winner||out||now<lockUntil||(S.only&&!S.only[pid]))return;
-    if(!S.open||waitLeft()>0){lockUntil=now+1000;try{navigator.vibrate&&navigator.vibrate(80)}catch(err){}if(S.q)R.child('fs/'+pid).set(S.q);draw();return}
+    if(!S.open||waitLeft()>0){lockUntil=now+1000;early=S.open;try{navigator.vibrate&&navigator.vibrate(80)}catch(err){}if(!S.open&&S.q)R.child('fs/'+pid).set(S.q);draw();return}
     const gen=S.gen;
     R.child('state').transaction(cur=>{
       if(!cur||!cur.open||cur.winner||cur.gen!==gen||(cur.out&&cur.out[pid])||(cur.only&&!cur.only[pid]))return;
