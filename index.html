@@ -631,10 +631,9 @@ function rbCalc(cols){const n=cols.length,R=cols.filter(c=>c==='r').length,Bc=n-
   if(!n)return {d:[],why:'нет команд'};
   if(R===n)return {d:cols.map(()=>-1000),why:'все красные: всем −1000'};
   if(Bc===n)return {d:cols.map(()=>500),why:'все синие: всем +500'};
-  if(R===Bc)return {d:cols.map(()=>0),why:'ничья: ничего'};
-  if(R===1)return {d:cols.map(c=>c==='r'?2000:0),why:TM()?'ровно одна красная команда: ей +2000':'ровно один красный: ему +2000'};
-  if(Bc===1)return {d:cols.map(c=>c==='b'?-2000:0),why:TM()?'ровно одна синяя команда: ей −2000':'ровно один синий: ему −2000'};
-  if(R>Bc)return {d:cols.map(c=>c==='b'?-1000:-500),why:'больше красных: синим −1000, красным −500'};
+  if(R===1)return {d:cols.map(c=>c==='r'?2000:-1000),why:TM()?'ровно одна красная команда: ей +2000, остальным −1000':'ровно один красный: ему +2000, остальным −1000'};
+  if(R===Bc)return {d:cols.map(()=>-500),why:'ничья: всем −500'};
+  if(R>Bc)return {d:cols.map(c=>c==='b'?-1000:0),why:'больше красных: синим −1000, красным ничего'};
   return {d:cols.map(()=>0),why:'больше синих: ничего'}}
 const rbVote=v=>typeof v==='string'?{c:v,at:0}:v&&v.c?v:null;
 function rbColor(u){let best=null;for(const pid of unitPids(u)){const v=rbVote(VD[pid]);if(v&&(!best||(v.at||0)>=(best.at||0)))best={...v,by:v.by||G.players.find(p=>p.pid===pid)?.name||''}}return best}
@@ -642,7 +641,7 @@ const sgn=x=>x>0?'+'+x:x<0?'−'+(-x):'0';
 function rbHTML(r){const c=rbCfg(r),st=rst(r);st.step=st.step||'intro';st.n=st.n||0;
   const title=st.n===0?'Пробное голосование':`Голосование ${st.n} из ${c.votes}`;
   if(st.step==='intro')return `<div class="panel"><h2>Красная или синяя</h2><p>Пробное голосование и ${c.votes} настоящих. Перед каждым — ${c.talk} с открытых переговоров.</p>
-    <ul class="rules"><li>Каждая ${TM()?'команда':'игрок'} тайно выбирает на телефоне: 🔴 красная или 🔵 синяя.${TM()?' Голосует любой игрок команды, засчитывается последний голос.':''} Не выбрали — синяя.</li><li>Все красные — всем −1000. Все синие — всем +500.</li><li>${TM()?'Ровно одна красная команда — ей +2000. Ровно одна синяя — ей −2000. «Ровно одна» важнее большинства.':'Ровно один красный — ему +2000. Ровно один синий — ему −2000. «Ровно один» важнее большинства.'}</li><li>Больше красных — у синих −1000, у красных −500. Больше синих или ничья — ничего.</li></ul>
+    <ul class="rules"><li>Каждая ${TM()?'команда':'игрок'} тайно выбирает на телефоне: 🔴 красная или 🔵 синяя.${TM()?' Голосует любой игрок команды, засчитывается последний голос.':''} Не выбрали — синяя.</li><li>Все красные — всем −1000. Все синие — всем +500.</li><li>${TM()?'Ровно одна красная команда — ей +2000, остальным −1000.':'Ровно один красный — ему +2000, остальным −1000.'}</li><li>Ничья — всем −500. Больше красных — синим −1000, красным ничего. Больше синих — ничего.</li></ul>
     <div class="row2"><button class="big" data-rb="talk">Начать пробное голосование</button></div></div>`;
   if(st.step==='talk')return `<div class="panel"><h2>${title}</h2><p>Открытые переговоры — договаривайтесь!</p>${cdHTML(st)}<div class="row2"><button class="big" data-rb="vote">Голосовать сейчас</button></div></div>`;
   if(st.step==='vote')return `<div class="panel"><h2>${title}</h2><p>Выбирайте на телефонах: 🔴 или 🔵. Выбор тайный, до вскрытия можно передумать.</p><div class="banner" style="font-size:clamp(24px,5vw,40px)" id="vlive">${liveHTML()}</div><div class="row2"><button class="big" data-rb="res">Вскрыть голоса</button></div></div>`;
@@ -1038,7 +1037,7 @@ function drawEd(){
   else{const r=draft,k=rKind(r);
     const top=`<div class="two"><div><label>Название раунда</label><input data-f="name" value="${esc(r.name)}"></div><div><label>Тип раунда</label><select data-f="kind">${Object.entries(KINDS).map(([x,n])=>`<option value="${x}" ${k===x?'selected':''}>${n}</option>`).join('')}</select></div></div>`;
     if(k==='rb'){const c=rbCfg(r);b.innerHTML=top+`<div class="two"><div><label>Настоящих голосований (плюс одно пробное)</label><input data-f="votes" type="number" inputmode="numeric" min="1" max="9" value="${c.votes}"></div><div><label>Переговоры перед голосованием, с</label><input data-f="talk" type="number" inputmode="numeric" min="0" value="${c.talk}"></div></div>
-      <p class="note">Вопросы не нужны. Каждая команда тайно выбирает цвет на телефонах (нужен Firebase; голосует любой игрок команды, засчитывается последний голос). Правила считаются по всем командам: все красные — всем −1000; все синие — всем +500; ровно одна красная — ей +2000; ровно одна синяя — ей −2000; больше красных — синим −1000, красным −500; больше синих или ничья — ничего; не выбрали — синяя.</p>`}
+      <p class="note">Вопросы не нужны. Каждая команда тайно выбирает цвет на телефонах (нужен Firebase; голосует любой игрок команды, засчитывается последний голос). Правила считаются по всем командам: все красные — всем −1000; все синие — всем +500; ровно одна красная — ей +2000, остальным −1000; ничья — всем −500; больше красных (например, 3 против 1) — синим −1000, красным ничего; больше синих — ничего; не выбрали — синяя.</p>`}
     else if(k==='stage'){const c=stCfg(r);if(!Array.isArray(draft.cats)){draft.cats=clone(stCats(draft));delete draft.tasks}b.innerHTML=top+`<div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><label>Подготовка, с</label><input data-f="prep" type="number" inputmode="numeric" value="${c.prep}"></div><div><label>Выступление, с</label><input data-f="perf" type="number" inputmode="numeric" value="${c.perf}"></div><div><label>Очки = средняя ×</label><input data-f="mult" type="number" inputmode="numeric" value="${c.mult}"></div></div>
       <p class="note">Команда выбирает категорию, задание в ней тянется случайно, без повторов, пока не вытянут все. Секретное задание на табло не показывается — его видят выступающие на телефонах и вы на пульте.</p>
       ${draft.cats.map((ct,ci)=>`<details data-ti="c${ci}" ${openT.has(tab+'c'+ci)?'open':''}><summary><span>${esc(ct.name)||'Без названия'} · ${ct.tasks.length}</span></summary><div class="inner"><label>Название категории</label><input data-f="c.${ci}.name" value="${esc(ct.name)}">
